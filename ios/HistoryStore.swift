@@ -17,6 +17,8 @@ struct ScanRecord: Codable, Identifiable, Hashable {
 final class HistoryStore: ObservableObject {
     @Published var history: [ScanRecord] { didSet { save() } }
     @Published var sites: [String] { didSet { save() } }
+    /// Websites hidden from Recent Searches (their score history is kept if they're saved in Your Websites).
+    @Published var hiddenFromRecent: [String] { didSet { save() } }
 
     private let defaults = UserDefaults.standard
 
@@ -26,11 +28,13 @@ final class HistoryStore: ObservableObject {
             history = h
         } else { history = [] }
         sites = defaults.stringArray(forKey: "fx_sites") ?? []
+        hiddenFromRecent = defaults.stringArray(forKey: "fx_hidden") ?? []
     }
 
     private func save() {
         if let d = try? JSONEncoder().encode(history) { defaults.set(d, forKey: "fx_history") }
         defaults.set(sites, forKey: "fx_sites")
+        defaults.set(hiddenFromRecent, forKey: "fx_hidden")
     }
 
     static func host(of url: String) -> String {
@@ -49,6 +53,7 @@ final class HistoryStore: ObservableObject {
         let rec = ScanRecord(host: host, url: r.url, date: Date(), overall: r.overall,
                              onpage: r.categories.onpage.score, technical: r.categories.technical.score,
                              offpage: r.categories.offpage.score, local: r.categories.local.score)
+        hiddenFromRecent.removeAll { $0 == host }
         history.insert(rec, at: 0)
         if history.count > 200 { history.removeLast(history.count - 200) }
     }
@@ -59,7 +64,7 @@ final class HistoryStore: ObservableObject {
     func recent(limit: Int = 20) -> [ScanRecord] {
         var seen = Set<String>()
         var out: [ScanRecord] = []
-        for r in history where !seen.contains(r.host) {
+        for r in history where !seen.contains(r.host) && !hiddenFromRecent.contains(r.host) {
             seen.insert(r.host); out.append(r)
             if out.count >= limit { break }
         }
@@ -75,11 +80,28 @@ final class HistoryStore: ObservableObject {
 
     // MARK: - Clearing
 
-    func clearRecent() { history = history.filter { sites.contains($0.host) } }
-    func clearSites() { history = history.filter { !sites.contains($0.host) }; sites = [] }
+    /// Remove one website from Recent Searches (swipe to delete).
+    /// Saved websites keep their score history but disappear from the recent list.
+    func deleteRecent(_ host: String) {
+        if sites.contains(host) {
+            if !hiddenFromRecent.contains(host) { hiddenFromRecent.append(host) }
+        } else {
+            history.removeAll { $0.host == host }
+        }
+    }
+
+    func clearRecent() {
+        history = history.filter { sites.contains($0.host) }
+        hiddenFromRecent = sites
+    }
+    func clearSites() {
+        history = history.filter { !sites.contains($0.host) }
+        hiddenFromRecent.removeAll { sites.contains($0) }
+        sites = []
+    }
 
     func resetAll() {
-        history = []; sites = []
+        history = []; sites = []; hiddenFromRecent = []
         for k in ["saveHistory", "autoSave", "displayName", "isNightMode"] { defaults.removeObject(forKey: k) }
     }
 

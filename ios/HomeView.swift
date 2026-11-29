@@ -104,9 +104,11 @@ struct HomeView: View {
             }
             .pickerStyle(.segmented)
 
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    if tab == 0 { recentRows } else { siteRows }
+            Group {
+                if tab == 0 {
+                    recentRows
+                } else {
+                    ScrollView { LazyVStack(spacing: 0) { siteRows } }
                 }
             }
             .frame(height: 150)
@@ -118,11 +120,28 @@ struct HomeView: View {
     @ViewBuilder private var recentRows: some View {
         let list = store.recent()
         if list.isEmpty {
-            emptyText("No searches yet. Scan a site below to get started.")
+            ScrollView { emptyText("No searches yet. Scan a site below to get started.") }
         } else {
-            ForEach(list) { r in
-                row(title: r.host, subtitle: relativeDate(r.date), score: r.overall) { scan(r.url) }
+            // List (not a plain stack) so each row can be swiped right-to-left to delete
+            List {
+                ForEach(list) { r in
+                    Button { scan(r.url) } label: {
+                        rowLabel(title: r.host, subtitle: relativeDate(r.date), score: r.overall)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            withAnimation { store.deleteRecent(r.host) }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
     }
 
@@ -149,20 +168,25 @@ struct HomeView: View {
             .padding(.horizontal, 12)
     }
 
+    private func rowLabel(title: String, subtitle: String, score: Int?) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            Spacer()
+            if let score { ScoreBadge(score: score) }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+
     @ViewBuilder private func row(title: String, subtitle: String, score: Int?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                }
-                .foregroundStyle(.primary)
-                Spacer()
-                if let score { ScoreBadge(score: score) }
-            }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 4)
-            .contentShape(Rectangle())
+            rowLabel(title: title, subtitle: subtitle, score: score)
         }
         .buttonStyle(.plain)
         Divider()

@@ -31,6 +31,9 @@ button.ghost{background:var(--code);color:var(--text)}button.danger{background:#
 .item .n span{font-size:12px;color:var(--mut)}
 .badge{min-width:42px;text-align:center;font-weight:700;font-size:15px;padding:4px 8px;border-radius:10px;color:#fff}
 .bg{background:#34c759}.bo{background:#ff9500}.br{background:#ff3b30}
+.swipe{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}.swipe:last-child{border:0}
+.swipe .del{position:absolute;inset:0;background:#ff3b30;color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:18px;font-weight:600;font-size:14px}
+.swipe .item{position:relative;background:var(--card);border:0;touch-action:pan-y;user-select:none;transition:transform .18s}.swipe .item.drag{transition:none}
 .empty{color:var(--mut);text-align:center;padding:26px 8px;font-size:14px}
 #search{display:flex;gap:8px;max-width:520px;margin:auto;width:100%}
 #search input{flex:1;min-width:0;padding:14px;font-size:17px;border:0;border-radius:12px;background:var(--card);color:var(--text);text-align:center;box-shadow:0 1px 3px var(--line)}
@@ -142,7 +145,8 @@ const defaults={name:'',saveHistory:true,autoSave:false,theme:'light'};
 let settings={...defaults,...store.get('fx_settings',{})};
 let history=store.get('fx_history',[]);   // [{host,url,date,overall,categories}]
 let sites=store.get('fx_sites',[]);       // [host]
-const saveAll=()=>{store.set('fx_settings',settings);store.set('fx_history',history);store.set('fx_sites',sites)};
+let hidden=store.get('fx_hidden',[]);     // hosts hidden from Recent Searches
+const saveAll=()=>{store.set('fx_settings',settings);store.set('fx_history',history);store.set('fx_sites',sites);store.set('fx_hidden',hidden)};
 const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return u}};
 const ago=d=>{const s=(Date.now()-new Date(d))/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' hr ago';return Math.floor(s/86400)+' d ago'};
 const fmt=d=>new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
@@ -188,13 +192,37 @@ function item(title,sub,score,onclick){
   d.append(n);if(score!=null)d.append(el('div','badge '+bcls(score),score));d.onclick=onclick;return d;
 }
 function latest(host){return history.find(h=>h.host===host)}
+// Remove one site from Recent Searches. Saved sites keep their score history but leave the recent list.
+function deleteRecent(host){
+  if(sites.includes(host)){if(!hidden.includes(host))hidden.push(host)}
+  else history=history.filter(h=>h.host!==host);
+  saveAll();renderHome();
+}
+// A row that can be swiped right-to-left anywhere on it to delete
+function swipeItem(title,sub,score,onclick,onDelete){
+  const w=el('div','swipe'),del=el('div','del','Delete'),it=item(title,sub,score,onclick);w.append(del,it);
+  let x0=0,y0=0,dx=0,down=false,drag=false,moved=false;
+  it.addEventListener('pointerdown',e=>{down=true;drag=false;moved=false;x0=e.clientX;y0=e.clientY;dx=0});
+  it.addEventListener('pointermove',e=>{
+    if(!down)return;const mx=e.clientX-x0,my=e.clientY-y0;
+    if(!drag){if(Math.abs(mx)>8&&Math.abs(mx)>Math.abs(my)){drag=true;try{it.setPointerCapture(e.pointerId)}catch(_){}it.classList.add('drag')}else return}
+    dx=Math.min(0,mx);moved=true;it.style.transform='translateX('+dx+'px)';
+  });
+  const end=()=>{
+    if(!down)return;down=false;it.classList.remove('drag');
+    if(drag&&dx<-80){it.style.transform='translateX(-110%)';setTimeout(onDelete,180)}else it.style.transform='';
+  };
+  it.addEventListener('pointerup',end);it.addEventListener('pointercancel',end);
+  w.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);
+  return w;
+}
 function renderHome(){
   $('tabRecent').classList.toggle('on',tab==='recent');$('tabSites').classList.toggle('on',tab==='sites');
   const box=$('homeList');box.replaceChildren();
   if(tab==='recent'){
-    const seen=new Set(),list=[];for(const h of history){if(!seen.has(h.host)){seen.add(h.host);list.push(h)}if(list.length>=20)break}
+    const seen=new Set(),list=[];for(const h of history){if(!seen.has(h.host)&&!hidden.includes(h.host)){seen.add(h.host);list.push(h)}if(list.length>=20)break}
     if(!list.length)box.append(el('div','empty',settings.saveHistory?'No searches yet. Scan a site below to get started.':'Search history is turned off in Account.'));
-    list.forEach(h=>box.append(item(h.host,ago(h.date),h.overall,()=>scan(h.url))));
+    list.forEach(h=>box.append(swipeItem(h.host,ago(h.date),h.overall,()=>scan(h.url),()=>deleteRecent(h.host))));
   }else{
     if(!sites.length)box.append(el('div','empty','No saved websites yet. Scan a site and tap ☆ Save to track its score.'));
     sites.forEach(host=>{const h=latest(host);const n=history.filter(x=>x.host===host).length;
@@ -216,6 +244,7 @@ async function scan(url,readOnly=false){
       history.unshift({host,url:r.url,date:new Date().toISOString(),overall:r.overall,categories:r.categories});
       history=history.slice(0,200);
     }
+    hidden=hidden.filter(x=>x!==host);
     if(settings.autoSave&&!sites.includes(host))sites.push(host);
     saveAll();showResults(r,readOnly);
   }catch(e){$('err').textContent=e.message}
@@ -307,9 +336,9 @@ $('bExport').onclick=()=>{
   const blob=new Blob([JSON.stringify({settings,sites,history},null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='fixseo-data.json';a.click();
 };
-$('bClearRecent').onclick=()=>{if(confirm('Clear recent searches? Score history for saved websites is kept.')){history=history.filter(h=>sites.includes(h.host));saveAll();refreshAcct()}};
-$('bClearSites').onclick=()=>{if(confirm('Remove all saved websites and their score history?')){history=history.filter(h=>!sites.includes(h.host));sites=[];saveAll();refreshAcct()}};
-$('bReset').onclick=()=>{if(confirm('Delete ALL data and settings on this device?')){history=[];sites=[];settings={...defaults};saveAll();setTheme('light');refreshAcct()}};
+$('bClearRecent').onclick=()=>{if(confirm('Clear recent searches? Score history for saved websites is kept.')){history=history.filter(h=>sites.includes(h.host));hidden=[...sites];saveAll();refreshAcct()}};
+$('bClearSites').onclick=()=>{if(confirm('Remove all saved websites and their score history?')){history=history.filter(h=>!sites.includes(h.host));hidden=hidden.filter(x=>!sites.includes(x));sites=[];saveAll();refreshAcct()}};
+$('bReset').onclick=()=>{if(confirm('Delete ALL data and settings on this device?')){history=[];sites=[];hidden=[];settings={...defaults};saveAll();setTheme('light');refreshAcct()}};
 
 renderHome();
 </script></body></html>
