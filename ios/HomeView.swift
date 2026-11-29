@@ -9,11 +9,10 @@ struct HomeView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: "chart.bar.doc.horizontal")
-                .font(.system(size: 56))
-                .foregroundStyle(.blue)
-            Text("FixSEO")
-                .font(.largeTitle.bold())
+            Image("FixSEOLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 220, height: 220)
             Text("Enter your website to score it on On-Page, Technical, Off-Page and Local SEO, then fix what's wrong.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
