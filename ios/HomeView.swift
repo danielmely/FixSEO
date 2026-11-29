@@ -13,13 +13,15 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            VStack(spacing: 16) {
+            GeometryReader { geo in
+              ScrollView {
+                VStack(spacing: 16) {
                 // Top half: logo + big history card
                 VStack(spacing: 10) {
                     Image(scheme == .dark ? "FixSEOLogoDark" : "FixSEOLogo")
                         .resizable()
                         .scaledToFit()
-                        .frame(height: 110)
+                        .frame(height: 220)
                     historyCard
                 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
@@ -63,8 +65,12 @@ struct HomeView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             }
-            .padding(.horizontal)
-            .padding(.bottom)
+                .padding(.horizontal)
+                .padding(.bottom)
+                .frame(minHeight: geo.size.height)
+              }
+              .scrollBounceBehavior(.basedOnSize)
+            }
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -79,9 +85,9 @@ struct HomeView: View {
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .results(let r): ResultsView(result: r)
-                case .site(let host): WebsiteDetailView(host: host, onRescan: scan)
-                case .top: TopRankedView(onScan: scan)
+                case .results(let r, let fixes): ResultsView(result: r, showFixes: fixes)
+                case .site(let host): WebsiteDetailView(host: host, onRescan: { scan($0) })
+                case .top: TopRankedView(onScan: { scan($0, fixes: false) })
                 case .account: AccountView()
                 }
             }
@@ -103,7 +109,7 @@ struct HomeView: View {
                     if tab == 0 { recentRows } else { siteRows }
                 }
             }
-            .frame(height: 190)
+            .frame(height: 150)
         }
         .padding(12)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
@@ -179,7 +185,8 @@ struct HomeView: View {
 
     // MARK: - Scanning
 
-    private func scan(_ url: String) {
+    /// `fixes: false` opens the results view-only (used for Top Ranked sites, which aren't the user's own).
+    private func scan(_ url: String, fixes: Bool = true) {
         let trimmed = url.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !isLoading else { return }
         errorMessage = nil
@@ -188,7 +195,7 @@ struct HomeView: View {
             do {
                 let r = try await APIClient.analyze(url: trimmed)
                 store.record(r)
-                path.append(.results(r))
+                path.append(.results(r, fixes: fixes))
             } catch {
                 errorMessage = error.localizedDescription
             }

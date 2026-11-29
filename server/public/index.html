@@ -18,14 +18,14 @@ button.ghost{background:var(--code);color:var(--text)}button.danger{background:#
 /* home: card above, search centered, cards below */
 #home.on{display:grid;grid-template-rows:1fr auto 1fr;min-height:calc(100vh - 32px);gap:16px}
 .top{align-self:end;display:flex;flex-direction:column;gap:10px}
-.logo{display:block;width:120px;margin:0 auto}
+.logo{display:block;width:min(240px,30vh);margin:0 auto}
 .bottom{align-self:start}
 .card{background:var(--card);border-radius:18px;padding:14px;box-shadow:0 1px 3px var(--line)}
 .big{padding:12px}
 .tabs{display:flex;background:var(--code);border-radius:10px;padding:3px;margin-bottom:8px}
 .tabs button{flex:1;background:none;color:var(--mut);padding:8px;font-size:14px}
 .tabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 2px var(--line)}
-.list{max-height:210px;overflow-y:auto}
+.list{max-height:150px;overflow-y:auto}
 .item{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
 .item:last-child{border:0}.item .n{flex:1;min-width:0}.item .n b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .n span{font-size:12px;color:var(--mut)}
@@ -206,7 +206,7 @@ function renderHome(){
 let current=null;
 $('go').onclick=()=>scan($('u').value);
 $('u').addEventListener('keydown',e=>{if(e.key==='Enter')scan($('u').value)});
-async function scan(url){
+async function scan(url,readOnly=false){
   if(!url||!url.trim())return;
   $('err').textContent='';$('go').disabled=true;$('go').textContent='Scanning…';
   try{
@@ -217,7 +217,7 @@ async function scan(url){
       history=history.slice(0,200);
     }
     if(settings.autoSave&&!sites.includes(host))sites.push(host);
-    saveAll();showResults(r);
+    saveAll();showResults(r,readOnly);
   }catch(e){$('err').textContent=e.message}
   $('go').disabled=false;$('go').textContent='Scan';
 }
@@ -225,7 +225,7 @@ function ring(label,score,lg){const d=el('div','ring'+(lg?' lg':''));d.append(el
 function updateSaveBtn(host){const s=sites.includes(host);$('saveBtn').textContent=s?'★ Saved':'☆ Save';$('saveBtn').className='sm'+(s?' ghost':'')}
 $('saveBtn').onclick=()=>{if(!current)return;const host=hostOf(current.url);
   sites=sites.includes(host)?sites.filter(x=>x!==host):[...sites,host];saveAll();updateSaveBtn(host)};
-function showResults(r){
+function showResults(r,readOnly=false){
   const host=hostOf(r.url);$('resHost').textContent=host;updateSaveBtn(host);
   const out=$('resOut');out.replaceChildren(ring('',r.overall,true));
   const rings=el('div','rings');for(const k in names)rings.append(ring(names[k],r.categories[k].score));out.append(rings);
@@ -235,7 +235,7 @@ function showResults(r){
       const row=el('div','row');
       row.append(el('div',0,{pass:'✅',warn:'⚠️',fail:'❌',info:'ℹ️'}[c.status]));
       const t=el('div','t');t.append(el('div',0,c.title),el('div',0,c.detail));row.append(t);out.append(row);
-      if(c.status==='fail'||c.status==='warn'){
+      if(!readOnly&&(c.status==='fail'||c.status==='warn')){
         const b=el('button','sm','Fix');row.append(b);
         b.onclick=async()=>{
           b.disabled=true;b.textContent='Writing…';
@@ -287,7 +287,7 @@ async function loadTop(){
     $('topNote').textContent=(t.ready?`Updated ${ago(t.updatedAt)}. `:`Scanning the web's biggest sites… ${t.scanned}/${t.total||'?'} done. `)+
       `Ranked by FixSEO score (On-Page, Technical, Off-Page). Source: ${t.source||'loading'}.`;
     if(!t.sites.length)box.append(el('div','empty','Building the first ranking. This takes a few minutes after the server starts. Check back soon.'));
-    t.sites.forEach(s=>box.append(item(`#${s.rank}  ${s.domain}`,`Overall ${s.overall} · On ${s.categories.onpage.score} · Tech ${s.categories.technical.score} · Off ${s.categories.offpage.score}`,s.score,()=>{stack=['home'];scan(s.url)})));
+    t.sites.forEach(s=>box.append(item(`#${s.rank}  ${s.domain}`,`Overall ${s.overall} · On ${s.categories.onpage.score} · Tech ${s.categories.technical.score} · Off ${s.categories.offpage.score}`,s.score,()=>{stack=['home'];scan(s.url,true)})));
     if(t.ready)clearInterval(topTimer);
   }catch(e){$('topNote').textContent='Couldn’t load the ranking. Try again shortly.'}
 }

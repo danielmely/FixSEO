@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ResultsView: View {
     let result: ScanResult
+    var showFixes: Bool = true
     @EnvironmentObject private var store: HistoryStore
     @State private var selectedCheck: SEOCheck?
 
@@ -36,8 +37,8 @@ struct ResultsView: View {
                 let checks = result.checks.filter { $0.category == cat.rawValue }
                 Section {
                     ForEach(checks) { check in
-                        CheckRow(check: check) {
-                            if check.needsFix { selectedCheck = check }
+                        CheckRow(check: check, showFix: showFixes) {
+                            if check.needsFix && showFixes { selectedCheck = check }
                         }
                     }
                 } header: {
@@ -66,6 +67,7 @@ struct ResultsView: View {
 
 struct CheckRow: View {
     let check: SEOCheck
+    var showFix: Bool = true
     let onFix: () -> Void
 
     private var icon: (String, Color) {
@@ -85,7 +87,7 @@ struct CheckRow: View {
                 Text(check.detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if check.needsFix {
+            if check.needsFix && showFix {
                 Button("Fix", action: onFix)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)

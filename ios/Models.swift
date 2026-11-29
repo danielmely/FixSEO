@@ -92,7 +92,7 @@ struct TopResponse: Codable {
 }
 
 enum Route: Hashable {
-    case results(ScanResult)
+    case results(ScanResult, fixes: Bool)
     case site(String)
     case top
     case account
