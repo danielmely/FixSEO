@@ -19,11 +19,17 @@ h3{margin:22px 0 8px;font-size:15px;text-transform:uppercase;color:#666}
 .fix{background:#fff;border-radius:12px;padding:14px;margin:-2px 0 8px;font-size:14px}
 pre{background:#f2f2f7;padding:10px;border-radius:8px;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
 .g{color:#34c759;border-color:#34c759}.o{color:#ff9500;border-color:#ff9500}.r{color:#ff3b30;border-color:#ff3b30}
+#splash{position:fixed;inset:0;background:#fff;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;transition:opacity .3s}
+#splash img{width:240px;max-width:60%}#bar{width:70%;max-width:340px;height:8px;border-radius:4px;background:#e5e5ea;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:#40bd03;transition:width 2.5s linear}
 </style></head><body>
+<div id="splash"><img src="/logo.png" alt="FixSEO"><div id="bar"><i></i></div></div>
 <img src="/logo.png" alt="FixSEO" style="display:block;width:200px;max-width:60%;margin:0 auto 6px"><p class="sub">Score your site on On-Page, Technical, Off-Page and Local SEO, then fix what's wrong.</p>
 <input id="u" placeholder="yourwebsite.com" type="url" autocapitalize="off" autocorrect="off">
 <button id="go">Scan My Site</button><div id="err" class="err"></div><div id="out"></div>
 <script>
+requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelector("#bar i").style.width="100%"));
+setTimeout(()=>{const s=document.getElementById("splash");s.style.opacity=0;setTimeout(()=>s.remove(),300)},2500);
 const $=id=>document.getElementById(id);
 const cls=s=>s>=80?'g':s>=50?'o':'r';
 const names={onpage:'On-Page',technical:'Technical',offpage:'Off-Page',local:'Local'};

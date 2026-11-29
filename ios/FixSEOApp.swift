@@ -2,10 +2,24 @@ import SwiftUI
 
 @main
 struct FixSEOApp: App {
+    @State private var showSplash = true
+
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
-                HomeView()
+            ZStack {
+                NavigationStack {
+                    HomeView()
+                }
+                if showSplash {
+                    SplashView()
+                        .transition(.opacity)
+                        .zIndex(1)
+                }
+            }
+            .task {
+                // Mandatory 2.5 second splash
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                withAnimation(.easeOut(duration: 0.3)) { showSplash = false }
             }
         }
     }
