@@ -29,7 +29,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get("/", (_, res) => res.send("FixSEO server is running"));
+app.use(express.static(new URL("./public", import.meta.url).pathname));
 app.get("/health", (_, res) => res.json({ ok: true }));
 
 app.post("/analyze", async (req, res) => {

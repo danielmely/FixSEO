@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FixSEO</title>
+<style>
+*{box-sizing:border-box}body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:20px;background:#f2f2f7;color:#111;max-width:640px;margin:auto}
+h1{text-align:center;margin:20px 0 4px}p.sub{text-align:center;color:#666;margin:0 0 20px;font-size:14px}
+input{width:100%;padding:14px;font-size:17px;border:0;border-radius:12px;background:#fff;margin-bottom:10px}
+button{font-size:16px;border:0;border-radius:12px;padding:14px;background:#007aff;color:#fff;font-weight:600;width:100%}
+button:disabled{background:#999}button.sm{width:auto;padding:6px 14px;font-size:14px;flex:none}
+.err{color:#d00;margin:10px 0;font-size:14px}.rings{display:flex;gap:8px;margin:20px 0}
+.ring{flex:1;text-align:center;font-size:11px;font-weight:600}.ring b{display:flex;align-items:center;justify-content:center;width:58px;height:58px;margin:0 auto 4px;border-radius:50%;border:7px solid;font-size:18px}
+.big b{width:110px;height:110px;font-size:34px;border-width:11px}
+h3{margin:22px 0 8px;font-size:15px;text-transform:uppercase;color:#666}
+.row{display:flex;gap:10px;align-items:flex-start;background:#fff;padding:12px;border-radius:12px;margin-bottom:6px}
+.row .t{flex:1}.row .t div:first-child{font-weight:600;font-size:15px}.row .t div+div{font-size:13px;color:#666;margin-top:2px}
+.fix{background:#fff;border-radius:12px;padding:14px;margin:-2px 0 8px;font-size:14px}
+pre{background:#f2f2f7;padding:10px;border-radius:8px;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
+.g{color:#34c759;border-color:#34c759}.o{color:#ff9500;border-color:#ff9500}.r{color:#ff3b30;border-color:#ff3b30}
+</style></head><body>
+<h1>FixSEO</h1><p class="sub">Score your site on On-Page, Technical, Off-Page and Local SEO, then fix what's wrong.</p>
+<input id="u" placeholder="yourwebsite.com" type="url" autocapitalize="off" autocorrect="off">
+<button id="go">Scan My Site</button><div id="err" class="err"></div><div id="out"></div>
+<script>
+const $=id=>document.getElementById(id);
+const cls=s=>s>=80?'g':s>=50?'o':'r';
+const names={onpage:'On-Page',technical:'Technical',offpage:'Off-Page',local:'Local'};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+async function post(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||'Error '+r.status);return j;
+}
+function ring(label,score,big){const d=el('div','ring'+(big?' big':''));d.append(el('b',cls(score),score));if(label)d.append(label);return d}
+$('go').onclick=async()=>{
+  $('err').textContent='';$('out').replaceChildren();$('go').disabled=true;$('go').textContent='Scanning…';
+  try{render(await post('/analyze',{url:$('u').value}))}catch(e){$('err').textContent=e.message}
+  $('go').disabled=false;$('go').textContent='Scan My Site';
+};
+function render(r){
+  const out=$('out');out.append(ring('',r.overall,true));
+  const rings=el('div','rings');for(const k in names)rings.append(ring(names[k],r.categories[k].score));out.append(rings);
+  for(const k in names){
+    out.append(el('h3',0,names[k]));
+    for(const c of r.checks.filter(c=>c.category===k)){
+      const row=el('div','row');
+      row.append(el('div',0,{pass:'✅',warn:'⚠️',fail:'❌',info:'ℹ️'}[c.status]));
+      const t=el('div','t');t.append(el('div',0,c.title),el('div',0,c.detail));row.append(t);
+      out.append(row);
+      if(c.status==='fail'||c.status==='warn'){
+        const b=el('button','sm','Fix');row.append(b);
+        b.onclick=async()=>{
+          b.disabled=true;b.textContent='Writing…';
+          try{
+            const f=await post('/fix',{scanId:r.scanId,checkId:c.id});
+            const box=el('div','fix');
+            if(f.summary)box.append(el('p',0,f.summary));
+            if(f.steps?.length){const ol=el('ol');f.steps.forEach(s=>ol.append(el('li',0,s)));box.append(ol)}
+            if(f.code){
+              if(f.where)box.append(el('div',0,'Place it: '+f.where));
+              box.append(el('pre',0,f.code));
+              const cp=el('button','sm','Copy');cp.onclick=()=>{navigator.clipboard.writeText(f.code);cp.textContent='Copied'};box.append(cp);
+            }
+            row.after(box);b.remove();
+          }catch(e){b.textContent='Retry';b.disabled=false;alert(e.message)}
+        };
+      }
+    }
+  }
+}
+</script></body></html>
