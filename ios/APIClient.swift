@@ -8,8 +8,7 @@ enum APIError: LocalizedError {
 }
 
 struct APIClient {
-    // TODO: replace with your Railway URL after deploying the server
-    static let baseURL = URL(string: "https://YOUR-APP.up.railway.app")!
+    static let baseURL = URL(string: "https://fixseo-production.up.railway.app")!
 
     private struct ErrorBody: Decodable { let error: String }
 
