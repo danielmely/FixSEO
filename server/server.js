@@ -5,6 +5,7 @@ import { analyze } from "./analyze.js";
 import { generateFix } from "./fixes.js";
 
 const app = express();
+app.set("trust proxy", 1); // Railway sits behind a proxy; needed for per-user rate limits
 app.use(cors());
 app.use(express.json({ limit: "100kb" }));
 
