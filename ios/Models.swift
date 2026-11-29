@@ -71,3 +71,34 @@ enum SEOCategory: String, CaseIterable, Identifiable {
         }
     }
 }
+
+struct TopSite: Codable, Identifiable {
+    let rank: Int
+    let domain: String
+    let url: String
+    let score: Int
+    let overall: Int
+    let categories: Categories
+    var id: String { domain }
+}
+
+struct TopResponse: Codable {
+    let ready: Bool
+    let scanned: Int
+    let total: Int
+    let source: String
+    let updatedAt: String?
+    let sites: [TopSite]
+}
+
+enum Route: Hashable {
+    case results(ScanResult)
+    case site(String)
+    case top
+    case account
+}
+
+extension ScanResult: Hashable {
+    static func == (l: ScanResult, r: ScanResult) -> Bool { l.scanId == r.scanId }
+    func hash(into h: inout Hasher) { h.combine(scanId) }
+}

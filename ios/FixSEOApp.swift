@@ -4,13 +4,13 @@ import SwiftUI
 struct FixSEOApp: App {
     @State private var showSplash = true
     @AppStorage("isNightMode") private var isNightMode = false
+    @StateObject private var store = HistoryStore()
 
     var body: some Scene {
         WindowGroup {
             ZStack {
-                NavigationStack {
-                    HomeView()
-                }
+                HomeView()
+                    .environmentObject(store)
                 if showSplash {
                     SplashView()
                         .transition(.opacity)

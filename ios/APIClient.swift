@@ -32,6 +32,12 @@ struct APIClient {
         try await post("analyze", body: ["url": url])
     }
 
+    static func top() async throws -> TopResponse {
+        let (data, response) = try await URLSession.shared.data(from: baseURL.appendingPathComponent("top"))
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw APIError.server("Couldn't load the ranking") }
+        return try JSONDecoder().decode(TopResponse.self, from: data)
+    }
+
     static func fix(scanId: String, checkId: String) async throws -> FixResult {
         try await post("fix", body: ["scanId": scanId, "checkId": checkId])
     }

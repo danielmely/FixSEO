@@ -2,7 +2,10 @@ import SwiftUI
 
 struct ResultsView: View {
     let result: ScanResult
+    @EnvironmentObject private var store: HistoryStore
     @State private var selectedCheck: SEOCheck?
+
+    private var host: String { HistoryStore.host(of: result.url) }
 
     var body: some View {
         List {
@@ -44,6 +47,17 @@ struct ResultsView: View {
         }
         .navigationTitle("Results")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    store.toggleSite(host)
+                } label: {
+                    Label(store.isSaved(host) ? "Saved" : "Save to Your Websites",
+                          systemImage: store.isSaved(host) ? "star.fill" : "star")
+                        .foregroundStyle(.yellow)
+                }
+            }
+        }
         .sheet(item: $selectedCheck) { check in
             FixView(scanId: result.scanId, check: check)
         }

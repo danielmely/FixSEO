@@ -1,91 +1,198 @@
 import SwiftUI
 
 struct HomeView: View {
-    @State private var urlText = ""
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-    @State private var result: ScanResult?
+    @EnvironmentObject private var store: HistoryStore
     @AppStorage("isNightMode") private var isNightMode = false
     @Environment(\.colorScheme) private var scheme
 
+    @State private var path: [Route] = []
+    @State private var urlText = ""
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var tab = 0   // 0 = Recent Searches, 1 = Your Websites
+
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Image(scheme == .dark ? "FixSEOLogoDark" : "FixSEOLogo")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 220, height: 220)
-            Text("Enter your website to score it on On-Page, Technical, Off-Page and Local SEO, then fix what's wrong.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-
-            TextField("yourwebsite.com", text: $urlText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.URL)
-                .padding()
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal)
-                .onSubmit(scan)
-
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .padding(.horizontal)
-            }
-
-            Button(action: scan) {
-                HStack {
-                    if isLoading { ProgressView().tint(.white) }
-                    Text(isLoading ? "Scanning…" : "Scan My Site")
-                        .bold()
+        NavigationStack(path: $path) {
+            VStack(spacing: 16) {
+                // Top half: logo + big history card
+                VStack(spacing: 10) {
+                    Image(scheme == .dark ? "FixSEOLogoDark" : "FixSEOLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 110)
+                    historyCard
                 }
-                .frame(maxWidth: .infinity)
-                .padding()
-                .background(urlText.isEmpty || isLoading ? Color.gray : Color.blue, in: RoundedRectangle(cornerRadius: 12))
-                .foregroundStyle(.white)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+
+                // Centered search bar
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        TextField("yourwebsite.com", text: $urlText)
+                            .multilineTextAlignment(.center)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .submitLabel(.go)
+                            .onSubmit { scan(urlText) }
+                            .padding(14)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                        Button { scan(urlText) } label: {
+                            Group {
+                                if isLoading { ProgressView().tint(.white) } else { Text("Scan").bold() }
+                            }
+                            .frame(width: 64, height: 48)
+                            .background(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isLoading ? Color.gray : Color.blue,
+                                        in: RoundedRectangle(cornerRadius: 14))
+                            .foregroundStyle(.white)
+                        }
+                        .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isLoading)
+                    }
+                    if let errorMessage {
+                        Text(errorMessage).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                    }
+                }
+
+                // Bottom half: Top Ranked + Account
+                HStack(spacing: 12) {
+                    tile(icon: "trophy.fill", color: .orange, title: "Top Ranked", subtitle: "Top 50 best SEO sites") {
+                        path.append(.top)
+                    }
+                    tile(icon: "person.crop.circle.fill", color: .blue, title: "Account", subtitle: "Data, history & settings") {
+                        path.append(.account)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
             }
-            .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isLoading)
             .padding(.horizontal)
-
-            Spacer()
-            Spacer()
-        }
-        .navigationDestination(item: $result) { r in
-            ResultsView(result: r)
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    withAnimation { isNightMode.toggle() }
-                } label: {
-                    Image(systemName: isNightMode ? "sun.max.fill" : "moon.fill")
-                        .foregroundStyle(isNightMode ? .yellow : .indigo)
+            .padding(.bottom)
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation { isNightMode.toggle() }
+                    } label: {
+                        Image(systemName: isNightMode ? "sun.max.fill" : "moon.fill")
+                            .foregroundStyle(isNightMode ? .yellow : .indigo)
+                    }
+                    .accessibilityLabel(isNightMode ? "Switch to day mode" : "Switch to night mode")
                 }
-                .accessibilityLabel(isNightMode ? "Switch to day mode" : "Switch to night mode")
+            }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .results(let r): ResultsView(result: r)
+                case .site(let host): WebsiteDetailView(host: host, onRescan: scan)
+                case .top: TopRankedView(onScan: scan)
+                case .account: AccountView()
+                }
             }
         }
     }
 
-    private func scan() {
-        guard !isLoading else { return }
+    // MARK: - History card (Recent Searches / Your Websites)
+
+    private var historyCard: some View {
+        VStack(spacing: 10) {
+            Picker("", selection: $tab) {
+                Text("Recent Searches").tag(0)
+                Text("Your Websites").tag(1)
+            }
+            .pickerStyle(.segmented)
+
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if tab == 0 { recentRows } else { siteRows }
+                }
+            }
+            .frame(height: 190)
+        }
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    @ViewBuilder private var recentRows: some View {
+        let list = store.recent()
+        if list.isEmpty {
+            emptyText("No searches yet. Scan a site below to get started.")
+        } else {
+            ForEach(list) { r in
+                row(title: r.host, subtitle: relativeDate(r.date), score: r.overall) { scan(r.url) }
+            }
+        }
+    }
+
+    @ViewBuilder private var siteRows: some View {
+        if store.sites.isEmpty {
+            emptyText("No saved websites yet. Scan a site and tap the star to track its score.")
+        } else {
+            ForEach(store.sites, id: \.self) { host in
+                let recs = store.records(for: host)
+                row(title: host,
+                    subtitle: recs.isEmpty ? "Not scanned yet" : "\(recs.count) scan\(recs.count == 1 ? "" : "s") · last \(relativeDate(recs[0].date))",
+                    score: recs.first?.overall) { path.append(.site(host)) }
+            }
+        }
+    }
+
+    private func emptyText(_ s: String) -> some View {
+        Text(s)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 40)
+            .padding(.horizontal, 12)
+    }
+
+    @ViewBuilder private func row(title: String, subtitle: String, score: Int?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                .foregroundStyle(.primary)
+                Spacer()
+                if let score { ScoreBadge(score: score) }
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        Divider()
+    }
+
+    private func tile(icon: String, color: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: icon).font(.title).foregroundStyle(color)
+                Text(title).font(.headline)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Scanning
+
+    private func scan(_ url: String) {
+        let trimmed = url.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, !isLoading else { return }
         errorMessage = nil
         isLoading = true
         Task {
             do {
-                result = try await APIClient.analyze(url: urlText)
+                let r = try await APIClient.analyze(url: trimmed)
+                store.record(r)
+                path.append(.results(r))
             } catch {
                 errorMessage = error.localizedDescription
             }
             isLoading = false
         }
     }
-}
-
-extension ScanResult: Hashable {
-    static func == (l: ScanResult, r: ScanResult) -> Bool { l.scanId == r.scanId }
-    func hash(into h: inout Hasher) { h.combine(scanId) }
 }
