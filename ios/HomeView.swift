@@ -5,11 +5,13 @@ struct HomeView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var result: ScanResult?
+    @AppStorage("isNightMode") private var isNightMode = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            Image("FixSEOLogo")
+            Image(scheme == .dark ? "FixSEOLogoDark" : "FixSEOLogo")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 220, height: 220)
@@ -54,6 +56,17 @@ struct HomeView: View {
         }
         .navigationDestination(item: $result) { r in
             ResultsView(result: r)
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    withAnimation { isNightMode.toggle() }
+                } label: {
+                    Image(systemName: isNightMode ? "sun.max.fill" : "moon.fill")
+                        .foregroundStyle(isNightMode ? .yellow : .indigo)
+                }
+                .accessibilityLabel(isNightMode ? "Switch to day mode" : "Switch to night mode")
+            }
         }
     }
 

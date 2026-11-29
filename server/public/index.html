@@ -5,31 +5,48 @@
 <link rel="icon" href="/favicon.png">
 <link rel="apple-touch-icon" href="/logo.png">
 <style>
-*{box-sizing:border-box}body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:20px;background:#f2f2f7;color:#111;max-width:640px;margin:auto}
-h1{text-align:center;margin:20px 0 4px}p.sub{text-align:center;color:#666;margin:0 0 20px;font-size:14px}
-input{width:100%;padding:14px;font-size:17px;border:0;border-radius:12px;background:#fff;margin-bottom:10px}
+*{box-sizing:border-box}:root{--bg:#f2f2f7;--card:#fff;--text:#111;--mut:#666;--code:#f2f2f7}
+:root[data-theme=dark]{--bg:#000;--card:#1c1c1e;--text:#f2f2f7;--mut:#a1a1a6;--code:#2c2c2e}
+#theme{position:fixed;top:14px;right:14px;width:44px;height:44px;border-radius:50%;padding:0;font-size:22px;background:var(--card);color:var(--text);z-index:10;box-shadow:0 1px 4px #0003}body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:20px;background:var(--bg);color:var(--text);max-width:640px;margin:auto}
+h1{text-align:center;margin:20px 0 4px}p.sub{text-align:center;color:var(--mut);margin:0 0 20px;font-size:14px}
+input{width:100%;padding:14px;font-size:17px;border:0;border-radius:12px;background:var(--card);color:var(--text);margin-bottom:10px}
 button{font-size:16px;border:0;border-radius:12px;padding:14px;background:#007aff;color:#fff;font-weight:600;width:100%}
 button:disabled{background:#999}button.sm{width:auto;padding:6px 14px;font-size:14px;flex:none}
 .err{color:#d00;margin:10px 0;font-size:14px}.rings{display:flex;gap:8px;margin:20px 0}
 .ring{flex:1;text-align:center;font-size:11px;font-weight:600}.ring b{display:flex;align-items:center;justify-content:center;width:58px;height:58px;margin:0 auto 4px;border-radius:50%;border:7px solid;font-size:18px}
 .big b{width:110px;height:110px;font-size:34px;border-width:11px}
-h3{margin:22px 0 8px;font-size:15px;text-transform:uppercase;color:#666}
-.row{display:flex;gap:10px;align-items:flex-start;background:#fff;padding:12px;border-radius:12px;margin-bottom:6px}
-.row .t{flex:1}.row .t div:first-child{font-weight:600;font-size:15px}.row .t div+div{font-size:13px;color:#666;margin-top:2px}
-.fix{background:#fff;border-radius:12px;padding:14px;margin:-2px 0 8px;font-size:14px}
-pre{background:#f2f2f7;padding:10px;border-radius:8px;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
+h3{margin:22px 0 8px;font-size:15px;text-transform:uppercase;color:var(--mut)}
+.row{display:flex;gap:10px;align-items:flex-start;background:var(--card);padding:12px;border-radius:12px;margin-bottom:6px}
+.row .t{flex:1}.row .t div:first-child{font-weight:600;font-size:15px}.row .t div+div{font-size:13px;color:var(--mut);margin-top:2px}
+.fix{background:var(--card);border-radius:12px;padding:14px;margin:-2px 0 8px;font-size:14px}
+pre{background:var(--code);padding:10px;border-radius:8px;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
 .g{color:#34c759;border-color:#34c759}.o{color:#ff9500;border-color:#ff9500}.r{color:#ff3b30;border-color:#ff3b30}
-#splash{position:fixed;inset:0;background:#fff;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;transition:opacity .3s}
-#splash img{width:240px;max-width:60%}#bar{width:70%;max-width:340px;height:8px;border-radius:4px;background:#e5e5ea;overflow:hidden}
-#bar i{display:block;height:100%;width:0;background:#40bd03;transition:width 2.5s linear}
+#splash{position:fixed;inset:0;background:var(--bg);z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;transition:opacity .3s}
+#splash img{width:240px;max-width:60%}#bar{width:70%;max-width:340px;height:8px;border-radius:4px;background:#8885;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:#40bd03}
 </style></head><body>
-<div id="splash"><img src="/logo.png" alt="FixSEO"><div id="bar"><i></i></div></div>
-<img src="/logo.png" alt="FixSEO" style="display:block;width:200px;max-width:60%;margin:0 auto 6px"><p class="sub">Score your site on On-Page, Technical, Off-Page and Local SEO, then fix what's wrong.</p>
+<button id="theme" aria-label="Toggle day/night mode"></button>
+<div id="splash"><img class="logo" src="/logo.png" alt="FixSEO"><div id="bar"><i></i></div></div>
+<img class="logo" src="/logo.png" alt="FixSEO" style="display:block;width:200px;max-width:60%;margin:0 auto 6px"><p class="sub">Score your site on On-Page, Technical, Off-Page and Local SEO, then fix what's wrong.</p>
 <input id="u" placeholder="yourwebsite.com" type="url" autocapitalize="off" autocorrect="off">
 <button id="go">Scan My Site</button><div id="err" class="err"></div><div id="out"></div>
 <script>
-requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelector("#bar i").style.width="100%"));
-setTimeout(()=>{const s=document.getElementById("splash");s.style.opacity=0;setTimeout(()=>s.remove(),300)},2500);
+// Theme (day/night), remembered between visits
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch(e){}
+  document.getElementById('theme').textContent=t==='dark'?'☀️':'🌙';
+  document.querySelectorAll('img.logo').forEach(i=>i.src=t==='dark'?'/logo-dark.png':'/logo.png')}
+let saved='light';try{saved=localStorage.getItem('theme')||'light'}catch(e){}
+setTheme(saved);
+document.getElementById('theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+// Splash: always 2.5s total, random speed pattern each load
+(function(){
+  const bar=document.querySelector('#bar i'),n=4+Math.floor(Math.random()*4);
+  const stops=Array.from({length:n-1},()=>0.05+Math.random()*0.9).sort((a,b)=>a-b).concat(1);
+  const w=Array.from({length:n},()=>0.3+Math.random()*1.4),sum=w.reduce((a,b)=>a+b,0);
+  let t=0;stops.forEach((p,i)=>{const d=2500*w[i]/sum;
+    setTimeout(()=>{bar.style.transition='width '+d+'ms linear';bar.style.width=(p*100)+'%'},t);t+=d});
+  setTimeout(()=>{const s=document.getElementById('splash');s.style.transition='opacity .3s';s.style.opacity=0;setTimeout(()=>s.remove(),300)},2500);
+})();
 const $=id=>document.getElementById(id);
 const cls=s=>s>=80?'g':s>=50?'o':'r';
 const names={onpage:'On-Page',technical:'Technical',offpage:'Off-Page',local:'Local'};

@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct FixSEOApp: App {
     @State private var showSplash = true
+    @AppStorage("isNightMode") private var isNightMode = false
 
     var body: some Scene {
         WindowGroup {
@@ -16,6 +17,7 @@ struct FixSEOApp: App {
                         .zIndex(1)
                 }
             }
+            .preferredColorScheme(isNightMode ? .dark : .light)
             .task {
                 // Mandatory 2.5 second splash
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
