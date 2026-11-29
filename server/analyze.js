@@ -194,5 +194,5 @@ export async function analyze(input) {
     snippet: bodyText.slice(0, 1500), imagesMissingAlt: imgsNoAlt.slice(0, 8).map((i) => $(i).attr("src") || ""),
     ldTypes, wordCount: words,
   };
-  return { url: finalUrl.href, overall, categories, checks, context };
+  return { url: finalUrl.href, httpStatus: res.status, overall, categories, checks, context };
 }

@@ -3,6 +3,7 @@ import cors from "cors";
 import crypto from "node:crypto";
 import { analyze } from "./analyze.js";
 import { generateFix } from "./fixes.js";
+import { topState, startTopSchedule } from "./top.js";
 
 const app = express();
 app.set("trust proxy", 1); // Railway sits behind a proxy; needed for per-user rate limits
@@ -32,6 +33,9 @@ app.use((req, res, next) => {
 app.use(express.static(new URL("./public", import.meta.url).pathname));
 app.get("/health", (_, res) => res.json({ ok: true }));
 
+// Top 50 sites by FixSEO score (scanned from the most-visited sites list, refreshed daily)
+app.get("/top", (_, res) => res.json(topState));
+
 app.post("/analyze", async (req, res) => {
   try {
     const result = await analyze(req.body?.url);
@@ -59,4 +63,7 @@ app.post("/fix", async (req, res) => {
 });
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`FixSEO server listening on ${port}`));
+app.listen(port, () => {
+  console.log(`FixSEO server listening on ${port}`);
+  if (process.env.DISABLE_TOP !== "1") startTopSchedule();
+});
