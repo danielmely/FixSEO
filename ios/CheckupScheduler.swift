@@ -2,6 +2,16 @@ import Foundation
 import BackgroundTasks
 import UserNotifications
 
+/// Lets banners appear even while the app is open.
+final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationDelegate()
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
+    }
+}
+
 /// Local notifications for score-change alerts.
 enum Notifier {
     static func requestPermission() {

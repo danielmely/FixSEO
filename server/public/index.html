@@ -143,6 +143,7 @@ pre{background:var(--code);padding:10px;border-radius:8px;overflow-x:auto;font-s
   <div class="card">
     <div class="set"><div>Save recent searches<small>Keep a history of sites you scan</small></div><input type="checkbox" id="sSave"></div>
     <div class="set"><div>Auto-add scans to Your Websites<small>Every scanned site gets tracked</small></div><input type="checkbox" id="sAuto"></div>
+    <div class="set"><div>Notify me of score changes<small>Alert me when a saved site's score moves up or down 5+ points</small></div><input type="checkbox" id="sNotify"></div>
     <div class="set"><div>Weekly checkups<small>Re-scans your saved websites every 7 days and alerts you if a score moves 5+ points</small></div><input type="checkbox" id="sWeekly"></div>
     <div class="set"><div>Night mode<small>Switch between day and night</small></div><input type="checkbox" id="sNight"></div>
   </div>
@@ -169,7 +170,7 @@ const store={
   get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 };
-const defaults={name:'',saveHistory:true,autoSave:false,weekly:true,lastCheck:0,theme:'light'};
+const defaults={name:'',saveHistory:true,autoSave:false,weekly:true,notify:true,lastCheck:0,theme:'light'};
 let settings={...defaults,...store.get('fx_settings',{})};
 let history=store.get('fx_history',[]);   // [{host,url,date,overall,categories}]
 let sites=store.get('fx_sites',[]);       // [host]
@@ -290,26 +291,47 @@ $('saveBtn').onclick=()=>{if(!current)return;const host=hostOf(current.url);
   sites=sites.includes(host)?sites.filter(x=>x!==host):[...sites,host];saveAll();updateSaveBtn(host)};
 $('cmpBtn').onclick=()=>{if(current)openCompare(current.url)};
 
-// Adds a "Fix" button to a row; shows the AI-written fix underneath when tapped
+// Every check row opens a details panel: Fix button on top, then the guide, then what it is / why it matters
 function attachFix(row,scanId,c){
-  if(!(c.status==='fail'||c.status==='warn'))return;
-  const b=el('button','sm','Fix');row.append(b);
-  b.onclick=async()=>{
-    b.disabled=true;b.textContent='Writing…';
-    try{
-      const f=await post('/fix',{scanId,checkId:c.id});
-      const box=el('div','fix');
-      if(f.pageUrl&&c.failingPages&&c.failingPages.length>1)box.append(el('div','sub','For page: '+new URL(f.pageUrl).pathname));
-      if(f.summary)box.append(el('p',0,f.summary));
-      if(f.steps?.length){const ol=el('ol');f.steps.forEach(s=>ol.append(el('li',0,s)));box.append(ol)}
-      if(f.code){
-        if(f.where)box.append(el('div',0,'Place it: '+f.where));
-        box.append(el('pre',0,f.code));
-        const cp=el('button','sm','Copy');cp.onclick=()=>{navigator.clipboard.writeText(f.code);cp.textContent='Copied'};box.append(cp);
-      }
-      row.after(box);b.remove();
-    }catch(e){b.textContent='Retry';b.disabled=false;alert(e.message)}
+  row.style.cursor='pointer';row.append(el('div','sub','›'));
+  let panel=null;
+  row.onclick=()=>{
+    if(panel){panel.remove();panel=null;return}
+    panel=el('div','fix');row.after(panel);
+    const top=el('div');panel.append(top);
+    const guide=el('div');panel.append(guide);
+    if(c.status==='fail'||c.status==='warn'){
+      const b=el('button','',"Fix");b.style.width='100%';top.append(b);
+      b.onclick=async(ev)=>{ev.stopPropagation();
+        b.disabled=true;b.textContent='Writing and double-checking… this can take up to a minute';
+        try{renderGuide(guide,await post('/fix',{scanId,checkId:c.id}),c);b.remove()}
+        catch(e){b.textContent='Try again';b.disabled=false;guide.replaceChildren(el('p','sub',e.message))}
+      };
+    }
+    const info=el('div');
+    info.append(el('h3',0,'What it is'),el('p',0,c.what||'No description available.'),el('h3',0,'Why it matters'),el('p',0,c.why||''),el('h3',0,'What we found'),el('p',0,c.detail));
+    if(c.failingPages?.length>1){info.append(el('h3',0,'Pages affected'));const ul=el('ul');c.failingPages.forEach(p=>{let x=p;try{x=new URL(p).pathname}catch{}ul.append(el('li',0,x))});info.append(ul)}
+    panel.append(info);
+    panel.onclick=e=>e.stopPropagation();
   };
+}
+function renderGuide(box,f,c){
+  box.replaceChildren();
+  const v=el('div','card');v.style.padding='10px';
+  if(f.verified){v.append(el('b',0,'✅ Checked before showing you'));const ul=el('ul');f.verification.forEach(x=>ul.append(el('li',0,x)));v.append(ul)}
+  else{v.append(el('b',0,'⚠️ Code withheld for your safety'));const ul=el('ul');(f.problems||[]).forEach(x=>ul.append(el('li',0,x)));v.append(ul)}
+  box.append(v);
+  if(f.summary)box.append(el('p',0,f.summary));
+  if(f.warnings?.length){box.append(el('h3',0,'Before you start'));const ul=el('ul');f.warnings.forEach(x=>ul.append(el('li',0,x)));box.append(ul)}
+  if(f.code){
+    box.append(el('h3',0,'Where to put it'),el('p',0,f.whereToPut||f.where));
+    box.append(el('pre',0,f.code));
+    const cp=el('button','sm','Copy code');cp.onclick=()=>{navigator.clipboard.writeText(f.code);cp.textContent='Copied'};box.append(cp);
+    if(f.alternatives?.length){box.append(el('h3',0,'Other options (not code, pick one if you prefer)'));const ul=el('ul');f.alternatives.forEach(x=>ul.append(el('li',0,x)));box.append(ul)}
+  }
+  if(f.steps?.length){box.append(el('h3',0,'Step by step'));const ol=el('ol');f.steps.forEach(x=>ol.append(el('li',0,x)));box.append(ol)}
+  (f.platformSteps||[]).forEach(p=>{const d=el('details');d.append(el('summary',0,'If you use '+p.platform));const ol=el('ol');p.steps.forEach(x=>ol.append(el('li',0,x)));d.append(ol);box.append(d)});
+  if(f.verify?.length){box.append(el('h3',0,'How to check it worked'));const ul=el('ul');f.verify.forEach(x=>ul.append(el('li',0,x)));box.append(ul)}
 }
 const ICON={pass:'✅',warn:'⚠️',fail:'❌',info:'ℹ️'};
 function showResults(r,readOnly=false){
@@ -392,8 +414,9 @@ async function runCheckups(manual=false){
     try{
       const r=await post('/analyze',{url:prev?.url||host});
       const old=prev?prev.overall:null;recordScan(r);
-      if(old!=null&&Math.abs(r.overall-old)>=MIN_CHANGE){
+      if(settings.notify&&old!=null&&Math.abs(r.overall-old)>=MIN_CHANGE){
         alerts.unshift({id:Date.now()+host,host,old,new:r.overall,date:new Date().toISOString(),read:false});changed++;
+        try{if('Notification' in window&&Notification.permission==='granted')new Notification('FixSEO',{body:`${host} ${r.overall>old?'improved':'dropped'}: ${old} → ${r.overall}`})}catch{}
       }
     }catch(e){/* site unreachable this time: try again next run */}
   }
@@ -464,13 +487,14 @@ $('openTop').onclick=()=>{show('topView');loadTop();topTimer=setInterval(loadTop
 
 /* ---------- account ---------- */
 function refreshAcct(){
-  $('sName').value=settings.name;$('sSave').checked=settings.saveHistory;$('sAuto').checked=settings.autoSave;$('sWeekly').checked=settings.weekly;$('sNight').checked=settings.theme==='dark';
+  $('sName').value=settings.name;$('sSave').checked=settings.saveHistory;$('sAuto').checked=settings.autoSave;$('sWeekly').checked=settings.weekly;$('sNotify').checked=settings.notify;$('sNight').checked=settings.theme==='dark';
   $('dataSummary').textContent=`${history.length} saved scan${history.length===1?'':'s'} · ${sites.length} website${sites.length===1?'':'s'} tracked`;
 }
 $('openAcct').onclick=()=>{refreshAcct();show('acctView')};
 $('sName').oninput=e=>{settings.name=e.target.value;saveAll()};
 $('sSave').onchange=e=>{settings.saveHistory=e.target.checked;saveAll()};
 $('sAuto').onchange=e=>{settings.autoSave=e.target.checked;saveAll()};
+$('sNotify').onchange=e=>{settings.notify=e.target.checked;saveAll();if(e.target.checked&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission()};
 $('sWeekly').onchange=e=>{settings.weekly=e.target.checked;saveAll()};
 $('sNight').onchange=e=>setTheme(e.target.checked?'dark':'light');
 $('bExport').onclick=()=>{

@@ -4,7 +4,6 @@ struct ResultsView: View {
     let result: ScanResult
     var showFixes: Bool = true
     @EnvironmentObject private var store: HistoryStore
-    @State private var selectedCheck: SEOCheck?
 
     private var host: String { HistoryStore.host(of: result.url) }
 
@@ -19,7 +18,21 @@ struct ResultsView: View {
                         .lineLimit(1)
 
                     HStack(spacing: 12) {
-                        if let pages = result.pages, pages.count > 1 {
+                        ForEach(SEOCategory.allCases) { cat in
+                            VStack(spacing: 6) {
+                                ScoreRing(score: cat.score(in: result.categories), size: 62, lineWidth: 7)
+                                Text(cat.title)
+                                    .font(.caption2.weight(.medium))
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+
+            if let pages = result.pages, pages.count > 1 {
                 Section("Pages scanned (\(pages.count))") {
                     ForEach(pages) { p in
                         HStack {
@@ -36,25 +49,13 @@ struct ResultsView: View {
             }
 
             ForEach(SEOCategory.allCases) { cat in
-                            VStack(spacing: 6) {
-                                ScoreRing(score: cat.score(in: result.categories), size: 62, lineWidth: 7)
-                                Text(cat.title)
-                                    .font(.caption2.weight(.medium))
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            }
-
-            ForEach(SEOCategory.allCases) { cat in
                 let checks = result.checks.filter { $0.category == cat.rawValue }
                 Section {
                     ForEach(checks) { check in
-                        CheckRow(check: check, showFix: showFixes) {
-                            if check.needsFix && showFixes { selectedCheck = check }
+                        NavigationLink {
+                            CheckDetailView(scanId: result.scanId, check: check, showFix: showFixes)
+                        } label: {
+                            CheckRow(check: check, showFix: showFixes)
                         }
                     }
                 } header: {
@@ -78,16 +79,12 @@ struct ResultsView: View {
                 }
             }
         }
-        .sheet(item: $selectedCheck) { check in
-            FixView(scanId: result.scanId, check: check)
-        }
     }
 }
 
 struct CheckRow: View {
     let check: SEOCheck
     var showFix: Bool = true
-    let onFix: () -> Void
 
     private var icon: (String, Color) {
         switch check.status {
@@ -107,9 +104,11 @@ struct CheckRow: View {
             }
             Spacer()
             if check.needsFix && showFix {
-                Button("Fix", action: onFix)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                Text("Fix")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Color.accentColor, in: Capsule())
             }
         }
         .padding(.vertical, 2)

@@ -1,6 +1,7 @@
 // Multi-page scanning: scans the homepage plus up to a few other pages and combines the results
 // into one site score, with per-page scores and "which pages need this fix" details.
 import { analyze, getText } from "./analyze.js";
+import { INFO } from "./info.js";
 
 // Checks about the business/site as a whole: passing on ANY page counts (e.g. the phone number
 // only needs to be on the contact page). Everything else is averaged across pages.
@@ -101,6 +102,9 @@ export async function analyzeSite(input, { maxPages = 6 } = {}) {
     }
     return { ...hc, points, status, detail, failingPages: failing.map((x) => x.page.url) };
   });
+
+  // attach the plain-English "what it is / why it matters" text to every check
+  for (const c of checks) Object.assign(c, INFO[c.id] || {});
 
   const categories = category(checks);
   const overall = Math.round(Object.values(categories).reduce((s, c) => s + c.score, 0) / 4);

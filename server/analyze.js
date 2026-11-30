@@ -211,7 +211,12 @@ export async function analyze(input) {
   }
   const overall = Math.round(Object.values(categories).reduce((s, c) => s + c.score, 0) / 4);
 
+  // the page's existing head tags (so fixes can say exactly what to replace) and the full visible text
+  // (used only to verify that generated code doesn't invent facts)
+  const headTags = $('title,meta[name="description"],meta[name="viewport"],meta[name="robots"],link[rel="canonical"],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]')
+    .toArray().map((e) => $.html(e)).join("\n").slice(0, 3500);
   const context = {
+    headTags, factsText: bodyText.slice(0, 20000), htmlLang: $("html").attr("lang") || "",
     url: finalUrl.href, title, metaDesc, h1: h1s[0] || "", h1Count: h1s.length,
     snippet: bodyText.slice(0, 1500), imagesMissingAlt: imgsNoAlt.slice(0, 8).map((i) => $(i).attr("src") || ""),
     ldTypes, wordCount: words,

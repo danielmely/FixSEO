@@ -6,6 +6,7 @@ struct AccountView: View {
     @AppStorage("saveHistory") private var saveHistory = true
     @AppStorage("autoSave") private var autoSave = false
     @AppStorage("weeklyCheckups") private var weeklyCheckups = true
+    @AppStorage("notifyChanges") private var notifyChanges = true
     @AppStorage("isNightMode") private var isNightMode = false
 
     @State private var exportURL: URL?
@@ -43,13 +44,15 @@ struct AccountView: View {
             Section("Saved settings") {
                 Toggle("Save recent searches", isOn: $saveHistory)
                 Toggle("Auto-add scans to Your Websites", isOn: $autoSave)
+                Toggle("Notify me of score changes (±5 points)", isOn: $notifyChanges)
+                    .onChange(of: notifyChanges) { _, on in if on { Notifier.requestPermission() } }
                 Toggle("Weekly checkups", isOn: $weeklyCheckups)
                     .onChange(of: weeklyCheckups) { _, on in if on { Notifier.requestPermission() } }
                 Toggle("Night mode", isOn: $isNightMode)
             }
 
             Section {
-                Text("Weekly checkups re-scan your saved websites every 7 days and alert you if a score moves 5+ points.")
+                Text("Weekly checkups re-scan your saved websites every 7 days and alert you if a score moves 5+ points (when \"Notify me\" is on).")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Text("\(store.history.count) saved scan\(store.history.count == 1 ? "" : "s") · \(store.sites.count) website\(store.sites.count == 1 ? "" : "s") tracked")

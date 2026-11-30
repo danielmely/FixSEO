@@ -20,6 +20,8 @@ struct SEOCheck: Codable, Identifiable {
     let max: Int
     let detail: String
     let failingPages: [String]?
+    let what: String?
+    let why: String?
 
     var needsFix: Bool { status == "fail" || status == "warn" }
 }
@@ -82,6 +84,20 @@ struct FixResult: Codable {
     let code: String
     let `where`: String
     let pageUrl: String?
+    let verified: Bool?
+    let verification: [String]?
+    let problems: [String]?
+    let language: String?
+    let alternatives: [String]?
+    let platformSteps: [PlatformSteps]?
+    let verify: [String]?
+    let warnings: [String]?
+    let placeholders: [String]?
+}
+
+struct PlatformSteps: Codable, Hashable {
+    let platform: String
+    let steps: [String]
 }
 
 enum SEOCategory: String, CaseIterable, Identifiable {

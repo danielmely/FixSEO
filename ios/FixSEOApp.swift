@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct FixSEOApp: App {
@@ -8,6 +9,7 @@ struct FixSEOApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
         CheckupScheduler.register()
     }
 

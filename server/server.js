@@ -68,6 +68,7 @@ app.post("/compare", async (req, res) => {
   }
 });
 
+const fixCache = new Map();
 app.post("/fix", async (req, res) => {
   try {
     const { scanId, checkId, pageUrl } = req.body || {};
@@ -78,7 +79,9 @@ app.post("/fix", async (req, res) => {
     // Fix the page you pick, otherwise the first page that has this problem
     const target = pageUrl && scan.result.contexts[pageUrl] ? pageUrl : (check.failingPages?.[0] || scan.result.url);
     const ctx = scan.result.contexts[target] || scan.result.contexts[scan.result.url];
-    const fix = await generateFix(check, ctx);
+    const key = `${scanId}|${checkId}|${ctx.url}`;
+    let fix = fixCache.get(key);
+    if (!fix) { fix = await generateFix(check, ctx); if (fix.verified) fixCache.set(key, fix); }
     res.json({ ...fix, pageUrl: ctx.url });
   } catch (e) {
     res.status(500).json({ error: e.message || "Couldn't generate the fix" });

@@ -154,7 +154,8 @@ final class HistoryStore: ObservableObject {
             do {
                 let r = try await APIClient.analyze(url: prev?.url ?? host)
                 record(r)
-                if let old = prev?.overall, abs(r.overall - old) >= 5 {
+                let notifyOn = defaults.object(forKey: "notifyChanges") as? Bool ?? true
+                if notifyOn, let old = prev?.overall, abs(r.overall - old) >= 5 {
                     alerts.insert(AlertItem(host: host, old: old, new: r.overall, date: Date()), at: 0)
                     changed += 1
                     let up = r.overall > old

@@ -12,12 +12,12 @@ struct APIClient {
 
     private struct ErrorBody: Decodable { let error: String }
 
-    private static func post<T: Decodable>(_ path: String, body: [String: String]) async throws -> T {
+    private static func post<T: Decodable>(_ path: String, body: [String: String], timeout: TimeInterval = 90) async throws -> T {
         var req = URLRequest(url: baseURL.appendingPathComponent(path))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(body)
-        req.timeoutInterval = 90
+        req.timeoutInterval = timeout
 
         let (data, response) = try await URLSession.shared.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -43,6 +43,6 @@ struct APIClient {
     }
 
     static func fix(scanId: String, checkId: String) async throws -> FixResult {
-        try await post("fix", body: ["scanId": scanId, "checkId": checkId])
+        try await post("fix", body: ["scanId": scanId, "checkId": checkId], timeout: 150)
     }
 }
