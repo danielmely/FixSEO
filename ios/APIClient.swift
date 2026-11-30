@@ -42,6 +42,24 @@ struct APIClient {
         return try JSONDecoder().decode(TopResponse.self, from: data)
     }
 
+    /// Starts the fix in the background; poll `fixStatus` for real progress.
+    static func startFix(scanId: String, checkId: String) async throws -> String {
+        let job: FixJob = try await post("fix/start", body: ["scanId": scanId, "checkId": checkId])
+        return job.jobId
+    }
+
+    static func fixStatus(jobId: String) async throws -> FixStatus {
+        var req = URLRequest(url: baseURL.appendingPathComponent("fix/status/\(jobId)"))
+        req.timeoutInterval = 20
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? "Something went wrong (\(code))"
+            throw APIError.server(msg)
+        }
+        return try JSONDecoder().decode(FixStatus.self, from: data)
+    }
+
     static func fix(scanId: String, checkId: String) async throws -> FixResult {
         try await post("fix", body: ["scanId": scanId, "checkId": checkId], timeout: 150)
     }

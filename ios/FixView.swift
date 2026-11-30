@@ -27,30 +27,42 @@ struct CheckDetailView: View {
     @State private var fix: FixResult?
     @State private var loading = false
     @State private var errorMessage: String?
+    @State private var percent = 0
+    @State private var etaSeconds = 0
+    @State private var stageLabel = "Starting"
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if check.needsFix && showFix && fix == nil {
-                    Button {
-                        Task { await load() }
-                    } label: {
-                        HStack(spacing: 10) {
-                            if loading { ProgressView().tint(.white) }
-                            Text(loading ? "Writing and double-checking…" : (errorMessage == nil ? "Fix" : "Try again"))
-                                .font(.headline)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(loading)
-
                     if loading {
-                        Text("We write the fix, then check it for errors before showing it. This can take up to a minute.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 8) {
+                            ProgressView(value: Double(percent), total: 100)
+                                .progressViewStyle(.linear)
+                            HStack {
+                                Text("\(stageLabel)…").font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Text("\(percent)% · about \(etaSeconds)s left")
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text("We write the fix, then check it for errors before showing it.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(14)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        Button {
+                            Task { await load() }
+                        } label: {
+                            Text(errorMessage == nil ? "Fix" : "Try again")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
                     }
                     if let errorMessage {
                         Text(errorMessage).font(.footnote).foregroundStyle(.red)
@@ -89,12 +101,37 @@ struct CheckDetailView: View {
     private func load() async {
         loading = true
         errorMessage = nil
+        percent = 0
+        etaSeconds = 0
+        stageLabel = "Starting"
+        defer { loading = false }
         do {
-            fix = try await APIClient.fix(scanId: scanId, checkId: check.id)
+            let jobId = try await APIClient.startFix(scanId: scanId, checkId: check.id)
+            var failures = 0
+            while true {
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+                do {
+                    let st = try await APIClient.fixStatus(jobId: jobId)
+                    failures = 0
+                    withAnimation(.easeOut(duration: 0.4)) { percent = st.percent }
+                    etaSeconds = st.etaSeconds
+                    stageLabel = st.label
+                    if st.done {
+                        if let err = st.error { errorMessage = err }
+                        else if let result = st.result { fix = result }
+                        else { errorMessage = "No result came back. Please try again." }
+                        return
+                    }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    failures += 1   // tolerate a few dropped connections while polling
+                    if failures >= 5 { throw error }
+                }
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
-        loading = false
     }
 }
 

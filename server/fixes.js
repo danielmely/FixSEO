@@ -139,12 +139,37 @@ function normalize(f) {
   };
 }
 
-export async function generateFix(check, ctx) {
+// ---- Real progress tracking ----
+// Expected duration of each kind of step is a rolling average of how long it ACTUALLY took on this server.
+const avg = { draft: 14, review: 7, repair: 14 };
+function learn(kind, secs) { avg[kind] = Math.round((avg[kind] * 0.7 + secs * 0.3) * 10) / 10; }
+
+export class Tracker {
+  constructor() { this.plan = ["draft", "review"]; this.i = 0; this.stepStart = Date.now(); this.doneSecs = 0; this.best = 0; this.label = "Writing your fix"; this.finished = false; }
+  expected(kind) { return avg[kind]; }
+  begin(kind, label) { this.label = label; this.stepStart = Date.now(); this.cur = kind; }
+  end(kind) { const secs = (Date.now() - this.stepStart) / 1000; learn(kind, secs); this.doneSecs += secs; this.i++; }
+  snapshot() {
+    if (this.finished) return { percent: 100, etaSeconds: 0, label: "Done" };
+    const total = this.plan.reduce((a, k) => a + this.expected(k), 0);
+    const cur = this.plan[this.i];
+    const inStep = Math.min((Date.now() - this.stepStart) / 1000, this.expected(cur) * 0.95);
+    let done = this.plan.slice(0, this.i).reduce((a, k) => a + this.expected(k), 0) + inStep;
+    let pct = Math.min(99, Math.round((done / total) * 100));
+    this.best = Math.max(this.best, pct);
+    const overrun = (Date.now() - this.stepStart) / 1000 > this.expected(cur);
+    return { percent: this.best, etaSeconds: Math.max(overrun ? 3 : 1, Math.round(total - done)), label: this.label };
+  }
+}
+
+export async function generateFix(check, ctx, tracker = new Tracker()) {
   const spec = SPEC[check.id] || { code: false, task: "Explain exactly how to fix this issue, in steps only." };
   const started = Date.now();
   const timeLeft = () => DEADLINE_MS - (Date.now() - started);
 
+  tracker.begin("draft", "Writing your fix");
   let fix = normalize(await callJson(draftPrompt(check, ctx, spec)));
+  tracker.end("draft");
   let verified = false, passed = [], problems = [], reviewed = false;
 
   for (let round = 0; round <= MAX_REPAIRS; round++) {
@@ -153,13 +178,20 @@ export async function generateFix(check, ctx) {
     passed = v.passed;
     problems = v.errors;
     if (v.ok) {
+      tracker.label = "Double-checking for errors";
+      tracker.begin("review", "Double-checking for errors");
       const review = await callJson(reviewPrompt(check, ctx, fix), { maxTokens: 1200, timeoutMs: Math.min(50000, timeLeft()) }).catch(() => null);
+      tracker.end("review");
       reviewed = !!review;
       if (review && review.ok === true) { verified = true; problems = []; break; }
       problems = review?.problems?.length ? review.problems.map(String) : ["The independent review could not be completed"];
     }
     if (round === MAX_REPAIRS || timeLeft() < 40000) break;
+    if (tracker.plan[tracker.i] === "review") tracker.plan.splice(tracker.i, 0, "repair");
+    else tracker.plan.splice(tracker.i, 0, "repair", "review");
+    tracker.begin("repair", "Fixing a problem we found");
     fix = normalize(await callJson(repairPrompt(check, ctx, spec, fix, problems), { timeoutMs: Math.min(70000, timeLeft()) }));
+    tracker.end("repair");
   }
 
   const placeholders = findPlaceholders(fix.code);

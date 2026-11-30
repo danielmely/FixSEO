@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import crypto from "node:crypto";
 import { analyzeSite, compareScans } from "./site.js";
-import { generateFix } from "./fixes.js";
+import { generateFix, Tracker } from "./fixes.js";
 import { topState, startTopSchedule } from "./top.js";
 
 const app = express();
@@ -21,6 +21,7 @@ setInterval(() => {
 // Basic per-IP rate limit (30 requests / 10 min).
 const hits = new Map();
 app.use((req, res, next) => {
+  if (req.path.startsWith("/fix/status/")) return next();   // progress polling is cheap
   const ip = req.ip;
   const now = Date.now();
   const arr = (hits.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
@@ -69,6 +70,38 @@ app.post("/compare", async (req, res) => {
 });
 
 const fixCache = new Map();
+const jobs = new Map();   // jobId -> { tracker, done, result, error }
+setInterval(() => { for (const [k, j] of jobs) if (Date.now() - j.created > 15 * 60 * 1000) jobs.delete(k); }, 60000).unref();
+
+// Starts a fix in the background and returns a job id to poll for REAL progress.
+app.post("/fix/start", (req, res) => {
+  const { scanId, checkId, pageUrl } = req.body || {};
+  const scan = scans.get(scanId);
+  if (!scan) return res.status(404).json({ error: "Scan expired. Run the scan again." });
+  const check = scan.result.checks.find((c) => c.id === checkId);
+  if (!check) return res.status(404).json({ error: "Unknown issue" });
+  const target = pageUrl && scan.result.contexts[pageUrl] ? pageUrl : (check.failingPages?.[0] || scan.result.url);
+  const ctx = scan.result.contexts[target] || scan.result.contexts[scan.result.url];
+  const key = `${scanId}|${checkId}|${ctx.url}`;
+  const id = crypto.randomUUID();
+  const job = { created: Date.now(), tracker: new Tracker(), done: false };
+  jobs.set(id, job);
+  const cached = fixCache.get(key);
+  if (cached) { job.done = true; job.tracker.finished = true; job.result = { ...cached, pageUrl: ctx.url }; }
+  else generateFix(check, ctx, job.tracker).then((fix) => {
+    if (fix.verified) fixCache.set(key, fix);
+    job.result = { ...fix, pageUrl: ctx.url };
+  }).catch((e) => { job.error = e.message || "Couldn't generate the fix"; })
+    .finally(() => { job.done = true; job.tracker.finished = !job.error; });
+  res.json({ jobId: id });
+});
+
+app.get("/fix/status/:id", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: "This fix expired. Tap Fix again." });
+  const snap = job.tracker.snapshot();
+  res.json({ ...snap, done: job.done, error: job.error || null, result: job.done && !job.error ? job.result : null });
+});
 app.post("/fix", async (req, res) => {
   try {
     const { scanId, checkId, pageUrl } = req.body || {};

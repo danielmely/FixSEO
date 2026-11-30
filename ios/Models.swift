@@ -95,6 +95,17 @@ struct FixResult: Codable {
     let placeholders: [String]?
 }
 
+struct FixJob: Codable { let jobId: String }
+
+struct FixStatus: Codable {
+    let percent: Int
+    let etaSeconds: Int
+    let label: String
+    let done: Bool
+    let error: String?
+    let result: FixResult?
+}
+
 struct PlatformSteps: Codable, Hashable {
     let platform: String
     let steps: [String]

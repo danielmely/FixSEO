@@ -303,9 +303,21 @@ function attachFix(row,scanId,c){
     if(c.status==='fail'||c.status==='warn'){
       const b=el('button','',"Fix");b.style.width='100%';top.append(b);
       b.onclick=async(ev)=>{ev.stopPropagation();
-        b.disabled=true;b.textContent='Writing and double-checking… this can take up to a minute';
-        try{renderGuide(guide,await post('/fix',{scanId,checkId:c.id}),c);b.remove()}
-        catch(e){b.textContent='Try again';b.disabled=false;guide.replaceChildren(el('p','sub',e.message))}
+        b.remove();
+        const bar=el('div','pbar');bar.style.cssText='background:rgba(128,128,128,.25);border-radius:8px;height:14px;overflow:hidden';
+        const fill=el('div');fill.style.cssText='height:100%;width:0;background:#2e7cf6;transition:width .4s';bar.append(fill);
+        const lab=el('div','sub','Starting…');top.append(bar,lab);
+        try{
+          const {jobId}=await post('/fix/start',{scanId,checkId:c.id});
+          for(;;){
+            await new Promise(r=>setTimeout(r,1000));
+            const st=await (await fetch('/fix/status/'+jobId)).json();
+            if(st.error&&!st.done)throw new Error(st.error);
+            fill.style.width=st.percent+'%';
+            lab.textContent=st.done?'Done':`${st.label}… ${st.percent}% · about ${st.etaSeconds}s left`;
+            if(st.done){if(st.error)throw new Error(st.error);top.replaceChildren();renderGuide(guide,st.result,c);break}
+          }
+        }catch(e){top.replaceChildren();const r=el('button','',"Try again");r.style.width='100%';r.onclick=b.onclick;top.append(r,el('p','sub',e.message))}
       };
     }
     const info=el('div');
