@@ -122,6 +122,7 @@ final class HistoryStore: ObservableObject {
     func resetAll() {
         history = []; sites = []; hiddenFromRecent = []; alerts = []; lastCheck = nil
         defaults.removeObject(forKey: "fx_lastcheck")
+        FixStore.clearAll()
         for k in ["saveHistory", "autoSave", "weeklyCheckups", "displayName", "isNightMode"] { defaults.removeObject(forKey: k) }
     }
 

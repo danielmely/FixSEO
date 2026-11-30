@@ -3,12 +3,13 @@ import SwiftUI
 /// Sheet wrapper (used from Compare). Shows the same details screen as Results.
 struct FixView: View {
     let scanId: String
+    let siteUrl: String
     let check: SEOCheck
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            CheckDetailView(scanId: scanId, check: check, showFix: true)
+            CheckDetailView(scanId: scanId, siteUrl: siteUrl, check: check, showFix: true)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
@@ -21,65 +22,45 @@ struct FixView: View {
 /// Details for one check: Fix button on top, then the guide, then what it is and why it matters.
 struct CheckDetailView: View {
     let scanId: String
+    let siteUrl: String
     let check: SEOCheck
     var showFix: Bool = true
 
+    @EnvironmentObject private var store: HistoryStore
+    @State private var liveCheck: SEOCheck?
+    @State private var liveScanId: String?
     @State private var fix: FixResult?
+    @State private var fixDate: Date?
     @State private var loading = false
+    @State private var rechecking = false
     @State private var errorMessage: String?
+    @State private var recheckMessage: String?
     @State private var percent = 0
     @State private var etaSeconds = 0
     @State private var stageLabel = "Starting"
 
+    private var shown: SEOCheck { liveCheck ?? check }
+    private var currentScanId: String { liveScanId ?? scanId }
+    private var host: String { HistoryStore.host(of: siteUrl) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if check.needsFix && showFix && fix == nil {
-                    if loading {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ProgressView(value: Double(percent), total: 100)
-                                .progressViewStyle(.linear)
-                            HStack {
-                                Text("\(stageLabel)…").font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text("\(percent)% · about \(etaSeconds)s left")
-                                    .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text("We write the fix, then check it for errors before showing it.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(14)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-                    } else {
-                        Button {
-                            Task { await load() }
-                        } label: {
-                            Text(errorMessage == nil ? "Fix" : "Try again")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                    }
-                    if let errorMessage {
-                        Text(errorMessage).font(.footnote).foregroundStyle(.red)
-                    }
+                if showFix && (shown.needsFix || fix != nil) {
+                    actionArea
                 }
 
                 if let fix {
-                    FixGuideView(fix: fix, check: check)
+                    FixGuideView(fix: fix, check: shown)
                 }
 
                 VStack(alignment: .leading, spacing: 14) {
-                    InfoBlock(title: "What it is", text: check.what ?? "No description available.")
-                    if let why = check.why, !why.isEmpty {
+                    InfoBlock(title: "What it is", text: shown.what ?? "No description available.")
+                    if let why = shown.why, !why.isEmpty {
                         InfoBlock(title: "Why it matters", text: why)
                     }
-                    InfoBlock(title: "What we found", text: check.detail)
-                    if let pages = check.failingPages, pages.count > 1 {
+                    InfoBlock(title: "What we found", text: shown.detail)
+                    if let pages = shown.failingPages, pages.count > 1 {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Pages affected").font(.headline)
                             ForEach(pages, id: \.self) { p in
@@ -96,17 +77,97 @@ struct CheckDetailView: View {
         }
         .navigationTitle(check.title)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            restoreSaved()
+        }
+    }
+
+    @ViewBuilder
+    private var actionArea: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if loading {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: Double(percent), total: 100)
+                        .progressViewStyle(.linear)
+                    HStack {
+                        Text("\(stageLabel)…").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text("\(percent)% · about \(etaSeconds)s left")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("We write the fix, then check it for errors before showing it.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(14)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            } else {
+                if let fixDate, fix != nil {
+                    Text("Showing your most recent fix for this item (\(fixDate.formatted(.relative(presentation: .named)))).")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Button {
+                    Task { await load() }
+                } label: {
+                    Text(errorMessage != nil ? "Try again" : (fix == nil ? "Fix" : "Write a new fix"))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+
+                Button {
+                    Task { await recheck() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if rechecking { ProgressView() }
+                        Text(rechecking ? "Rechecking your site…" : "Recheck now")
+                            .font(.headline)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .disabled(rechecking)
+
+                Text("Made the change on your site? Tap Recheck to scan again and see your new score.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if let recheckMessage {
+                Text(recheckMessage).font(.subheadline.weight(.semibold))
+            }
+            if let errorMessage {
+                Text(errorMessage).font(.footnote).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func restoreSaved() {
+        guard fix == nil, !loading else { return }
+        if let saved = FixStore.load(host: host, checkId: check.id) {
+            fix = saved.fix
+            fixDate = saved.date
+        }
     }
 
     private func load() async {
+        let previous = fix
+        let previousDate = fixDate
         loading = true
         errorMessage = nil
+        recheckMessage = nil
+        fix = nil
         percent = 0
         etaSeconds = 0
         stageLabel = "Starting"
         defer { loading = false }
         do {
-            let jobId = try await APIClient.startFix(scanId: scanId, checkId: check.id)
+            let jobId = try await APIClient.startFix(scanId: currentScanId, checkId: check.id)
             var failures = 0
             while true {
                 try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -117,17 +178,52 @@ struct CheckDetailView: View {
                     etaSeconds = st.etaSeconds
                     stageLabel = st.label
                     if st.done {
-                        if let err = st.error { errorMessage = err }
-                        else if let result = st.result { fix = result }
-                        else { errorMessage = "No result came back. Please try again." }
+                        if let err = st.error {
+                            errorMessage = err
+                            fix = previous; fixDate = previousDate
+                        } else if let result = st.result {
+                            fix = result
+                            fixDate = Date()
+                            FixStore.save(result, host: host, checkId: check.id)
+                        } else {
+                            errorMessage = "No result came back. Please try again."
+                            fix = previous; fixDate = previousDate
+                        }
                         return
                     }
                 } catch is CancellationError {
+                    fix = previous; fixDate = previousDate
                     return
                 } catch {
                     failures += 1   // tolerate a few dropped connections while polling
                     if failures >= 5 { throw error }
                 }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            fix = previous; fixDate = previousDate
+        }
+    }
+
+    /// Scans the site again so you can see whether your change worked.
+    private func recheck() async {
+        rechecking = true
+        errorMessage = nil
+        recheckMessage = nil
+        defer { rechecking = false }
+        do {
+            let before = store.history.first(where: { $0.host == host })?.overall
+            let r = try await APIClient.analyze(url: siteUrl)
+            store.record(r)
+            liveScanId = r.scanId
+            if let nc = r.checks.first(where: { $0.id == check.id }) {
+                liveCheck = nc
+                let change = before.map { " Overall score \($0) → \(r.overall)." } ?? " Overall score is \(r.overall)."
+                recheckMessage = nc.status == "pass"
+                    ? "✅ \(check.title) now passes.\(change)"
+                    : "Still needs work: \(nc.detail)\(change)"
+            } else {
+                recheckMessage = "Recheck finished. Overall score is \(r.overall)."
             }
         } catch {
             errorMessage = error.localizedDescription

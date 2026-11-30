@@ -175,8 +175,9 @@ let settings={...defaults,...store.get('fx_settings',{})};
 let history=store.get('fx_history',[]);   // [{host,url,date,overall,categories}]
 let sites=store.get('fx_sites',[]);       // [host]
 let alerts=store.get('fx_alerts',[]);     // [{id,host,old,new,date,read}]
+let fixes=store.get('fx_fixes',{});       // 'host|checkId' -> {date,fix}
 let hidden=store.get('fx_hidden',[]);     // hosts hidden from Recent Searches
-const saveAll=()=>{store.set('fx_settings',settings);store.set('fx_history',history);store.set('fx_sites',sites);store.set('fx_hidden',hidden);store.set('fx_alerts',alerts)};
+const saveAll=()=>{store.set('fx_settings',settings);store.set('fx_history',history);store.set('fx_sites',sites);store.set('fx_hidden',hidden);store.set('fx_alerts',alerts);store.set('fx_fixes',fixes)};
 const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return u}};
 const ago=d=>{const s=(Date.now()-new Date(d))/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' hr ago';return Math.floor(s/86400)+' d ago'};
 const fmt=d=>new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
@@ -292,40 +293,71 @@ $('saveBtn').onclick=()=>{if(!current)return;const host=hostOf(current.url);
 $('cmpBtn').onclick=()=>{if(current)openCompare(current.url)};
 
 // Every check row opens a details panel: Fix button on top, then the guide, then what it is / why it matters
+let reopenId=null;   // after a recheck, reopen this check's panel
 function attachFix(row,scanId,c){
   row.style.cursor='pointer';row.append(el('div','sub','›'));
   let panel=null;
-  row.onclick=()=>{
-    if(panel){panel.remove();panel=null;return}
+  const fkey=hostOf(current?.url||'')+'|'+c.id;
+  const open=()=>{
     panel=el('div','fix');row.after(panel);
-    const top=el('div');panel.append(top);
-    const guide=el('div');panel.append(guide);
-    if(c.status==='fail'||c.status==='warn'){
-      const b=el('button','',"Fix");b.style.width='100%';top.append(b);
-      b.onclick=async(ev)=>{ev.stopPropagation();
-        b.remove();
-        const bar=el('div','pbar');bar.style.cssText='background:rgba(128,128,128,.25);border-radius:8px;height:14px;overflow:hidden';
-        const fill=el('div');fill.style.cssText='height:100%;width:0;background:#2e7cf6;transition:width .4s';bar.append(fill);
-        const lab=el('div','sub','Starting…');top.append(bar,lab);
-        try{
-          const {jobId}=await post('/fix/start',{scanId,checkId:c.id});
-          for(;;){
-            await new Promise(r=>setTimeout(r,1000));
-            const st=await (await fetch('/fix/status/'+jobId)).json();
-            if(st.error&&!st.done)throw new Error(st.error);
-            fill.style.width=st.percent+'%';
-            lab.textContent=st.done?'Done':`${st.label}… ${st.percent}% · about ${st.etaSeconds}s left`;
-            if(st.done){if(st.error)throw new Error(st.error);top.replaceChildren();renderGuide(guide,st.result,c);break}
+    const top=el('div'),guide=el('div'),info=el('div');panel.append(top,guide,info);
+    const fixable=c.status==='fail'||c.status==='warn';
+    const showSaved=(f)=>{renderGuide(guide,f,c)};
+    const drawTop=(saved)=>{
+      top.replaceChildren();
+      if(!fixable&&!saved)return;
+      if(saved){
+        top.append(el('div','sub','Showing your most recent fix for this item ('+ago(saved.date)+').'));
+      }
+      const b=el('button','',saved?'Write a new fix':'Fix');b.style.width='100%';top.append(b);
+      b.onclick=ev=>{ev.stopPropagation();runFix(b)};
+      const rc=el('button','ghost',"Recheck now");rc.style.cssText='width:100%;margin-top:8px';top.append(rc);
+      rc.onclick=ev=>{ev.stopPropagation();recheck(rc)};
+      top.append(el('div','sub','Made the change on your site? Tap Recheck to scan again and see your new score.'));
+    };
+    async function runFix(b){
+      top.replaceChildren();guide.replaceChildren();
+      const bar=el('div','pbar');bar.style.cssText='background:rgba(128,128,128,.25);border-radius:8px;height:14px;overflow:hidden';
+      const fill=el('div');fill.style.cssText='height:100%;width:0;background:#2e7cf6;transition:width .4s';bar.append(fill);
+      const lab=el('div','sub','Starting…');top.append(bar,lab);
+      try{
+        const {jobId}=await post('/fix/start',{scanId,checkId:c.id});
+        for(;;){
+          await new Promise(r=>setTimeout(r,1000));
+          const st=await (await fetch('/fix/status/'+jobId)).json();
+          if(st.error&&!st.done)throw new Error(st.error);
+          fill.style.width=st.percent+'%';
+          lab.textContent=st.done?'Done':`${st.label}… ${st.percent}% · about ${st.etaSeconds}s left`;
+          if(st.done){
+            if(st.error)throw new Error(st.error);
+            fixes[fkey]={date:new Date().toISOString(),fix:st.result};
+            const keys=Object.keys(fixes);if(keys.length>60)delete fixes[keys[0]];
+            saveAll();drawTop(null);top.prepend(el('div','sub','Saved. You can come back to this fix any time.'));showSaved(st.result);break;
           }
-        }catch(e){top.replaceChildren();const r=el('button','',"Try again");r.style.width='100%';r.onclick=b.onclick;top.append(r,el('p','sub',e.message))}
-      };
+        }
+      }catch(e){drawTop(fixes[fkey]);top.append(el('p','sub',e.message))}
     }
-    const info=el('div');
+    async function recheck(btn){
+      btn.disabled=true;btn.textContent='Rechecking your site…';
+      try{
+        const r=await post('/analyze',{url:current.url});
+        const nc=r.checks.find(x=>x.id===c.id);
+        const before=current.overall;
+        current=r;recordScan(r);
+        const msg=!nc?'Recheck finished.':nc.status==='pass'?`✅ ${c.title} now passes. Overall score ${before} → ${r.overall}.`:`Still needs work: ${nc.detail} Overall score ${before} → ${r.overall}.`;
+        reopenId=c.id;showResults(r);
+        const note=el('div','card');note.style.cssText='padding:12px;margin:10px 0;font-weight:600';note.textContent=msg;
+        $('resOut').prepend(note);
+      }catch(e){btn.disabled=false;btn.textContent='Recheck now';top.append(el('p','sub',e.message))}
+    }
+    drawTop(fixes[fkey]);
+    if(fixes[fkey])showSaved(fixes[fkey].fix);
     info.append(el('h3',0,'What it is'),el('p',0,c.what||'No description available.'),el('h3',0,'Why it matters'),el('p',0,c.why||''),el('h3',0,'What we found'),el('p',0,c.detail));
     if(c.failingPages?.length>1){info.append(el('h3',0,'Pages affected'));const ul=el('ul');c.failingPages.forEach(p=>{let x=p;try{x=new URL(p).pathname}catch{}ul.append(el('li',0,x))});info.append(ul)}
-    panel.append(info);
     panel.onclick=e=>e.stopPropagation();
   };
+  row.onclick=()=>{if(panel){panel.remove();panel=null}else open()};
+  if(reopenId===c.id){reopenId=null;open();setTimeout(()=>row.scrollIntoView({block:'center'}),50)}
 }
 function renderGuide(box,f,c){
   box.replaceChildren();
@@ -515,7 +547,7 @@ $('bExport').onclick=()=>{
 };
 $('bClearRecent').onclick=()=>{if(confirm('Clear recent searches? Score history for saved websites is kept.')){history=history.filter(h=>sites.includes(h.host));hidden=[...sites];saveAll();refreshAcct()}};
 $('bClearSites').onclick=()=>{if(confirm('Remove all saved websites and their score history?')){history=history.filter(h=>!sites.includes(h.host));hidden=hidden.filter(x=>!sites.includes(x));sites=[];saveAll();refreshAcct()}};
-$('bReset').onclick=()=>{if(confirm('Delete ALL data and settings on this device?')){history=[];sites=[];hidden=[];alerts=[];settings={...defaults};saveAll();setTheme('light');refreshAcct()}};
+$('bReset').onclick=()=>{if(confirm('Delete ALL data and settings on this device?')){history=[];sites=[];hidden=[];alerts=[];fixes={};settings={...defaults};saveAll();setTheme('light');refreshAcct()}};
 
 renderHome();
 </script></body></html>

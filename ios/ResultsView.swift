@@ -53,7 +53,7 @@ struct ResultsView: View {
                 Section {
                     ForEach(checks) { check in
                         NavigationLink {
-                            CheckDetailView(scanId: result.scanId, check: check, showFix: showFixes)
+                            CheckDetailView(scanId: result.scanId, siteUrl: result.url, check: check, showFix: showFixes)
                         } label: {
                             CheckRow(check: check, showFix: showFixes)
                         }

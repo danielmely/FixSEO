@@ -107,7 +107,7 @@ struct CompareView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if urlA.isEmpty { urlA = initialURL } }
         .sheet(item: $fixCheck) { check in
-            if let r = response { FixView(scanId: r.a.scanId, check: check) }
+            if let r = response { FixView(scanId: r.a.scanId, siteUrl: r.a.url, check: check) }
         }
     }
 
