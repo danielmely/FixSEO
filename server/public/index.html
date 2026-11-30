@@ -403,7 +403,8 @@ function attachFix(row,scanId,c){
     }
     drawTop(fixes[fkey]);
     if(fixes[fkey]&&settings.pro)showSaved(fixes[fkey].fix);
-    info.append(el('h3',0,'What it is'),el('p',0,c.what||'No description available.'),el('h3',0,'Why it matters'),el('p',0,c.why||''),el('h3',0,'What we found'),el('p',0,c.detail));
+    const fold=(t,x)=>{const d=el('details');d.append(el('summary',0,t),el('p',0,x));return d};
+    info.append(fold('What it is',c.what||'No description available.'));if(c.why)info.append(fold('Why it matters',c.why));info.append(el('h3',0,'What we found'),el('p',0,c.detail));
     if(c.failingPages?.length>1){info.append(el('h3',0,'Pages affected'));const ul=el('ul');c.failingPages.forEach(p=>{let x=p;try{x=new URL(p).pathname}catch{}ul.append(el('li',0,x))});info.append(ul)}
     panel.onclick=e=>e.stopPropagation();
   };

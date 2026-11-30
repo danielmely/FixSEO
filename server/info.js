@@ -3,7 +3,7 @@
 export const INFO = {
   title: {
     what: "The page title is the clickable headline Google shows for your page in search results. It also appears on the browser tab.",
-    why: "It is one of the strongest signals Google uses to understand your page, and it is the first thing a searcher reads. A clear title of about 30–60 characters that says what you do and where you do it gets more clicks. Titles that are missing, too long (cut off) or too short waste that space.",
+    why: "It is one of the strongest signals Google uses to understand your page and the first thing a searcher reads. A clear title of about 30–60 characters that says what you do and where gets more clicks.",
   },
   meta_description: {
     what: "The meta description is the short summary (about 70–160 characters) that can appear under your title in search results.",

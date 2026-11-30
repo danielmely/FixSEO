@@ -63,9 +63,9 @@ struct CheckDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 14) {
-                    InfoBlock(title: "What it is", text: shown.what ?? "No description available.")
+                    FoldBlock(title: "What it is", text: shown.what ?? "No description available.")
                     if let why = shown.why, !why.isEmpty {
-                        InfoBlock(title: "Why it matters", text: why)
+                        FoldBlock(title: "Why it matters", text: why)
                     }
                     InfoBlock(title: "What we found", text: shown.detail)
                     if let pages = shown.failingPages, pages.count > 1 {
@@ -253,6 +253,24 @@ struct CheckDetailView: View {
             }
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+/// A title row with a chevron that expands to one short paragraph.
+private struct FoldBlock: View {
+    let title: LocalizedStringKey
+    let text: String
+    @State private var open = false
+    var body: some View {
+        DisclosureGroup(isExpanded: $open) {
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
+        } label: {
+            Text(title).font(.headline)
         }
     }
 }
