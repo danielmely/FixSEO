@@ -34,6 +34,14 @@ button.ghost{background:var(--code);color:var(--text)}button.danger{background:#
 .swipe{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}.swipe:last-child{border:0}
 .swipe .del{position:absolute;inset:0;background:#ff3b30;color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:18px;font-weight:600;font-size:14px}
 .swipe .item{position:relative;background:var(--card);border:0;touch-action:pan-y;user-select:none;transition:transform .18s}.swipe .item.drag{transition:none}
+#bell{position:fixed;top:14px;left:14px;width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;background:var(--card);color:var(--text);z-index:10;box-shadow:0 1px 4px #0003}
+#badge{position:absolute;top:-3px;right:-3px;background:#ff3b30;color:#fff;border-radius:10px;font:700 11px sans-serif;padding:2px 6px;display:none}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;margin:10px 0}.vs small{display:block;color:var(--mut);font-size:12px;margin-top:2px;word-break:break-all}
+.cat{display:grid;grid-template-columns:1fr 54px 64px 54px;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.cat:last-child{border:0}.cat div{text-align:center}.cat div:first-child{text-align:left}
+.up{color:#34c759;font-weight:700}.down{color:#ff3b30;font-weight:700}
+.field{display:block;width:100%;padding:12px;font-size:16px;border:0;border-radius:12px;background:var(--card);color:var(--text);margin-bottom:8px;box-shadow:0 1px 3px var(--line)}
+.alert{display:flex;gap:10px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}.alert:last-child{border:0}.alert.unread{font-weight:600}
+.alert .dot{width:8px;height:8px;border-radius:50%;background:#007aff;margin-top:7px;flex:none}.alert small{display:block;color:var(--mut);font-weight:400;font-size:12px;margin-top:2px}
 .empty{color:var(--mut);text-align:center;padding:26px 8px;font-size:14px}
 #search{display:flex;gap:8px;max-width:520px;margin:auto;width:100%}
 #search input{flex:1;min-width:0;padding:14px;font-size:17px;border:0;border-radius:12px;background:var(--card);color:var(--text);text-align:center;box-shadow:0 1px 3px var(--line)}
@@ -63,6 +71,7 @@ pre{background:var(--code);padding:10px;border-radius:8px;overflow-x:auto;font-s
 #splash img{width:240px;max-width:60%}#bar{width:70%;max-width:340px;height:8px;border-radius:4px;background:#8885;overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:#40bd03}
 </style></head><body>
+<button id="bell" aria-label="Alerts">🔔<i id="badge"></i></button>
 <button id="theme" aria-label="Toggle day/night mode"></button>
 <div id="splash"><img class="logo-img" src="/logo.png" alt="FixSEO"><div id="bar"><i></i></div></div>
 
@@ -88,7 +97,7 @@ pre{background:var(--code);padding:10px;border-radius:8px;overflow-x:auto;font-s
 
 <!-- RESULTS -->
 <div id="results" class="view">
-  <div class="head"><button class="sm ghost back">‹ Back</button><h2 id="resHost"></h2><button class="sm" id="saveBtn">☆ Save</button></div>
+  <div class="head"><button class="sm ghost back">‹ Back</button><h2 id="resHost"></h2><button class="sm ghost" id="cmpBtn" title="Compare with a competitor">⚖️</button><button class="sm" id="saveBtn">☆ Save</button></div>
   <div id="resOut"></div>
 </div>
 
@@ -96,6 +105,24 @@ pre{background:var(--code);padding:10px;border-radius:8px;overflow-x:auto;font-s
 <div id="siteView" class="view">
   <div class="head"><button class="sm ghost back">‹ Back</button><h2 id="siteHost"></h2></div>
   <div id="siteOut"></div>
+</div>
+
+<!-- COMPARE -->
+<div id="compareView" class="view">
+  <div class="head"><button class="sm ghost back">‹ Back</button><h2>Compare</h2></div>
+  <p class="sub">See how your site stacks up against a competitor, and what to fix to beat them.</p>
+  <input class="field" id="cmpA" placeholder="Your website" type="url" autocapitalize="off" autocorrect="off">
+  <input class="field" id="cmpB" placeholder="Competitor's website" type="url" autocapitalize="off" autocorrect="off">
+  <button id="cmpGo" style="width:100%">Compare</button><div id="cmpErr" style="color:#d00;text-align:center;font-size:14px;margin-top:8px"></div>
+  <div id="cmpOut"></div>
+</div>
+
+<!-- ALERTS -->
+<div id="alertsView" class="view">
+  <div class="head"><button class="sm ghost back">‹ Back</button><h2>Alerts</h2></div>
+  <p class="sub" id="checkNote"></p>
+  <div style="display:flex;gap:8px;margin-bottom:12px"><button id="checkNow" style="flex:1">Check my websites now</button><button class="ghost" id="clearAlerts">Clear</button></div>
+  <div class="card" id="alertList"></div>
 </div>
 
 <!-- TOP RANKED -->
@@ -116,6 +143,7 @@ pre{background:var(--code);padding:10px;border-radius:8px;overflow-x:auto;font-s
   <div class="card">
     <div class="set"><div>Save recent searches<small>Keep a history of sites you scan</small></div><input type="checkbox" id="sSave"></div>
     <div class="set"><div>Auto-add scans to Your Websites<small>Every scanned site gets tracked</small></div><input type="checkbox" id="sAuto"></div>
+    <div class="set"><div>Weekly checkups<small>Re-scans your saved websites every 7 days and alerts you if a score moves 5+ points</small></div><input type="checkbox" id="sWeekly"></div>
     <div class="set"><div>Night mode<small>Switch between day and night</small></div><input type="checkbox" id="sNight"></div>
   </div>
   <h3>Your data</h3>
@@ -141,12 +169,13 @@ const store={
   get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 };
-const defaults={name:'',saveHistory:true,autoSave:false,theme:'light'};
+const defaults={name:'',saveHistory:true,autoSave:false,weekly:true,lastCheck:0,theme:'light'};
 let settings={...defaults,...store.get('fx_settings',{})};
 let history=store.get('fx_history',[]);   // [{host,url,date,overall,categories}]
 let sites=store.get('fx_sites',[]);       // [host]
+let alerts=store.get('fx_alerts',[]);     // [{id,host,old,new,date,read}]
 let hidden=store.get('fx_hidden',[]);     // hosts hidden from Recent Searches
-const saveAll=()=>{store.set('fx_settings',settings);store.set('fx_history',history);store.set('fx_sites',sites);store.set('fx_hidden',hidden)};
+const saveAll=()=>{store.set('fx_settings',settings);store.set('fx_history',history);store.set('fx_sites',sites);store.set('fx_hidden',hidden);store.set('fx_alerts',alerts)};
 const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return u}};
 const ago=d=>{const s=(Date.now()-new Date(d))/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' hr ago';return Math.floor(s/86400)+' d ago'};
 const fmt=d=>new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
@@ -172,7 +201,7 @@ setTheme(settings.theme);
 let stack=['home'], topTimer=null;
 function show(v,push=true){
   clearInterval(topTimer);
-  document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));$(v).classList.add('on');
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));$(v).classList.add('on');$('bell').style.display=v==='home'?'block':'none';
   if(push)stack.push(v);window.scrollTo(0,0);
 }
 document.querySelectorAll('.back').forEach(b=>b.onclick=()=>{stack.pop();const v=stack[stack.length-1]||'home';show(v,false);if(v==='home')renderHome()});
@@ -217,6 +246,7 @@ function swipeItem(title,sub,score,onclick,onDelete){
   return w;
 }
 function renderHome(){
+  updateBadge();
   $('tabRecent').classList.toggle('on',tab==='recent');$('tabSites').classList.toggle('on',tab==='sites');
   const box=$('homeList');box.replaceChildren();
   if(tab==='recent'){
@@ -234,19 +264,23 @@ function renderHome(){
 let current=null;
 $('go').onclick=()=>scan($('u').value);
 $('u').addEventListener('keydown',e=>{if(e.key==='Enter')scan($('u').value)});
+// Save a finished scan into history (used by normal scans, compare, and weekly checkups)
+function recordScan(r){
+  const host=hostOf(r.url);
+  if(settings.saveHistory||sites.includes(host)){
+    history.unshift({host,url:r.url,date:new Date().toISOString(),overall:r.overall,categories:r.categories});
+    history=history.slice(0,200);
+  }
+  hidden=hidden.filter(x=>x!==host);
+  if(settings.autoSave&&!sites.includes(host))sites.push(host);
+  saveAll();return host;
+}
 async function scan(url,readOnly=false){
   if(!url||!url.trim())return;
   $('err').textContent='';$('go').disabled=true;$('go').textContent='Scanning…';
   try{
     const r=await post('/analyze',{url});
-    current=r;const host=hostOf(r.url);
-    if(settings.saveHistory||sites.includes(host)){
-      history.unshift({host,url:r.url,date:new Date().toISOString(),overall:r.overall,categories:r.categories});
-      history=history.slice(0,200);
-    }
-    hidden=hidden.filter(x=>x!==host);
-    if(settings.autoSave&&!sites.includes(host))sites.push(host);
-    saveAll();showResults(r,readOnly);
+    current=r;recordScan(r);showResults(r,readOnly);
   }catch(e){$('err').textContent=e.message}
   $('go').disabled=false;$('go').textContent='Scan';
 }
@@ -254,38 +288,143 @@ function ring(label,score,lg){const d=el('div','ring'+(lg?' lg':''));d.append(el
 function updateSaveBtn(host){const s=sites.includes(host);$('saveBtn').textContent=s?'★ Saved':'☆ Save';$('saveBtn').className='sm'+(s?' ghost':'')}
 $('saveBtn').onclick=()=>{if(!current)return;const host=hostOf(current.url);
   sites=sites.includes(host)?sites.filter(x=>x!==host):[...sites,host];saveAll();updateSaveBtn(host)};
+$('cmpBtn').onclick=()=>{if(current)openCompare(current.url)};
+
+// Adds a "Fix" button to a row; shows the AI-written fix underneath when tapped
+function attachFix(row,scanId,c){
+  if(!(c.status==='fail'||c.status==='warn'))return;
+  const b=el('button','sm','Fix');row.append(b);
+  b.onclick=async()=>{
+    b.disabled=true;b.textContent='Writing…';
+    try{
+      const f=await post('/fix',{scanId,checkId:c.id});
+      const box=el('div','fix');
+      if(f.pageUrl&&c.failingPages&&c.failingPages.length>1)box.append(el('div','sub','For page: '+new URL(f.pageUrl).pathname));
+      if(f.summary)box.append(el('p',0,f.summary));
+      if(f.steps?.length){const ol=el('ol');f.steps.forEach(s=>ol.append(el('li',0,s)));box.append(ol)}
+      if(f.code){
+        if(f.where)box.append(el('div',0,'Place it: '+f.where));
+        box.append(el('pre',0,f.code));
+        const cp=el('button','sm','Copy');cp.onclick=()=>{navigator.clipboard.writeText(f.code);cp.textContent='Copied'};box.append(cp);
+      }
+      row.after(box);b.remove();
+    }catch(e){b.textContent='Retry';b.disabled=false;alert(e.message)}
+  };
+}
+const ICON={pass:'✅',warn:'⚠️',fail:'❌',info:'ℹ️'};
 function showResults(r,readOnly=false){
   const host=hostOf(r.url);$('resHost').textContent=host;updateSaveBtn(host);
   const out=$('resOut');out.replaceChildren(ring('',r.overall,true));
   const rings=el('div','rings');for(const k in names)rings.append(ring(names[k],r.categories[k].score));out.append(rings);
+  if(r.pagesScanned>1){
+    out.append(el('h3',0,`Pages scanned (${r.pagesScanned})`));
+    const card=el('div','card');
+    r.pages.forEach(p=>card.append(item(p.path,`On ${p.categories.onpage.score} · Tech ${p.categories.technical.score} · Off ${p.categories.offpage.score} · Local ${p.categories.local.score}`,p.overall,()=>{})));
+    out.append(card);
+  }
   for(const k in names){
     out.append(el('h3',0,names[k]));
     for(const c of r.checks.filter(c=>c.category===k)){
       const row=el('div','row');
-      row.append(el('div',0,{pass:'✅',warn:'⚠️',fail:'❌',info:'ℹ️'}[c.status]));
+      row.append(el('div',0,ICON[c.status]));
       const t=el('div','t');t.append(el('div',0,c.title),el('div',0,c.detail));row.append(t);out.append(row);
-      if(!readOnly&&(c.status==='fail'||c.status==='warn')){
-        const b=el('button','sm','Fix');row.append(b);
-        b.onclick=async()=>{
-          b.disabled=true;b.textContent='Writing…';
-          try{
-            const f=await post('/fix',{scanId:r.scanId,checkId:c.id});
-            const box=el('div','fix');
-            if(f.summary)box.append(el('p',0,f.summary));
-            if(f.steps?.length){const ol=el('ol');f.steps.forEach(s=>ol.append(el('li',0,s)));box.append(ol)}
-            if(f.code){
-              if(f.where)box.append(el('div',0,'Place it: '+f.where));
-              box.append(el('pre',0,f.code));
-              const cp=el('button','sm','Copy');cp.onclick=()=>{navigator.clipboard.writeText(f.code);cp.textContent='Copied'};box.append(cp);
-            }
-            row.after(box);b.remove();
-          }catch(e){b.textContent='Retry';b.disabled=false;alert(e.message)}
-        };
-      }
+      if(!readOnly)attachFix(row,r.scanId,c);
     }
   }
   stack=['home'];show('results');
 }
+
+/* ---------- compare with a competitor ---------- */
+function openCompare(url){
+  $('cmpA').value=url||'';$('cmpB').value='';$('cmpOut').replaceChildren();$('cmpErr').textContent='';
+  show('compareView');
+}
+$('cmpGo').onclick=async()=>{
+  const a=$('cmpA').value.trim(),b=$('cmpB').value.trim();
+  if(!a||!b){$('cmpErr').textContent='Enter both websites';return}
+  $('cmpErr').textContent='';$('cmpGo').disabled=true;$('cmpGo').textContent='Comparing…';$('cmpOut').replaceChildren();
+  try{renderCompare(await post('/compare',{urlA:a,urlB:b}))}catch(e){$('cmpErr').textContent=e.message}
+  $('cmpGo').disabled=false;$('cmpGo').textContent='Compare';
+};
+function renderCompare(res){
+  const {a,b,compare:c}=res,out=$('cmpOut');out.replaceChildren();
+  current=a;recordScan(a);   // your side is saved to history; the competitor's is not
+  const vs=el('div','vs');
+  const l=el('div');l.append(ring('You',a.overall,true),el('small',0,hostOf(a.url)));
+  const r=el('div');r.append(ring('Them',b.overall,true),el('small',0,hostOf(b.url)));
+  vs.append(l,r);out.append(vs);
+  const d=c.overallDiff;
+  out.append(el('p','sub',d>0?`You're ahead by ${d} points.`:d<0?`They're ahead by ${-d} points. Here's how to catch up.`:`You're tied.`));
+  out.append(el('h3',0,'By category'));
+  const tbl=el('div','card');
+  for(const k in names){
+    const row=el('div','cat'),df=c.categoryDiff[k];
+    const mk=(s)=>{const x=el('div');x.append(el('span','badge '+bcls(s),s));return x};
+    const mid=el('div',df>0?'up':df<0?'down':'',df>0?'▲ '+df:df<0?'▼ '+(-df):'—');
+    row.append(el('div',0,names[k]),mk(a.categories[k].score),mid,mk(b.categories[k].score));tbl.append(row);
+  }
+  out.append(tbl);
+  out.append(el('h3',0,`Where they beat you (${c.behind.length})`));
+  if(!c.behind.length)out.append(el('div','empty','Nothing. You match or beat them on every check.'));
+  c.behind.forEach(x=>{
+    const check=a.checks.find(k=>k.id===x.id),row=el('div','row');
+    row.append(el('div',0,ICON[x.you]));
+    const t=el('div','t');t.append(el('div',0,x.title),el('div',0,'You: '+x.youDetail),el('div',0,'Them: '+x.themDetail));row.append(t);out.append(row);
+    attachFix(row,a.scanId,check);
+  });
+  out.append(el('h3',0,`Where you're ahead (${c.ahead.length})`));
+  if(!c.ahead.length)out.append(el('div','empty','No clear wins yet.'));
+  c.ahead.forEach(x=>{
+    const row=el('div','row');row.append(el('div',0,ICON[x.you]));
+    const t=el('div','t');t.append(el('div',0,x.title),el('div',0,'You: '+x.youDetail),el('div',0,'Them: '+x.themDetail));row.append(t);out.append(row);
+  });
+}
+
+/* ---------- weekly checkups + alerts ---------- */
+const WEEK=7*24*60*60*1000, MIN_CHANGE=5;
+function unreadCount(){return alerts.filter(a=>!a.read).length}
+function updateBadge(){const n=unreadCount(),b=$('badge');b.textContent=n;b.style.display=n?'block':'none'}
+async function runCheckups(manual=false){
+  const due=sites.filter(h=>{const l=latest(h);return manual||!l||Date.now()-new Date(l.date)>WEEK}).slice(0,5);
+  let changed=0;
+  for(const host of due){
+    const prev=latest(host);
+    try{
+      const r=await post('/analyze',{url:prev?.url||host});
+      const old=prev?prev.overall:null;recordScan(r);
+      if(old!=null&&Math.abs(r.overall-old)>=MIN_CHANGE){
+        alerts.unshift({id:Date.now()+host,host,old,new:r.overall,date:new Date().toISOString(),read:false});changed++;
+      }
+    }catch(e){/* site unreachable this time: try again next run */}
+  }
+  alerts=alerts.slice(0,50);settings.lastCheck=Date.now();saveAll();updateBadge();renderHome();
+  if($('alertsView').classList.contains('on'))renderAlerts();
+  return {checked:due.length,changed};
+}
+function renderAlerts(){
+  const box=$('alertList');box.replaceChildren();
+  $('checkNote').textContent=settings.weekly?
+    'Your saved websites are re-checked every 7 days when you open FixSEO. You\'ll get an alert here if a score moves 5+ points.'+(settings.lastCheck?` Last check: ${ago(settings.lastCheck)}.`:''):
+    'Weekly checkups are off. Turn them on in Account.';
+  if(!alerts.length)box.append(el('div','empty','No alerts yet. Save a website with the ☆ button and we\'ll watch its score.'));
+  alerts.forEach(a=>{
+    const d=el('div','alert'+(a.read?'':' unread'));
+    if(!a.read)d.append(el('div','dot'));
+    const up=a.new>a.old,t=el('div');t.style.flex='1';
+    t.append(el('div',0,`${up?'📈':'📉'} ${a.host} ${up?'improved':'dropped'}: ${a.old} → ${a.new}`),el('small',0,ago(a.date)+(up?' · nice work':' · tap to see what changed')));
+    d.append(t);d.onclick=()=>{a.read=true;saveAll();updateBadge();openSite(a.host)};box.append(d);
+  });
+}
+$('bell').onclick=()=>{renderAlerts();show('alertsView')};
+$('checkNow').onclick=async()=>{
+  if(!sites.length){alert('Save a website first (tap ☆ on a results page).');return}
+  $('checkNow').disabled=true;$('checkNow').textContent='Checking…';
+  const r=await runCheckups(true);
+  $('checkNow').disabled=false;$('checkNow').textContent='Check my websites now';
+  $('checkNote').textContent=`Checked ${r.checked} website${r.checked===1?'':'s'}, ${r.changed} change${r.changed===1?'':'s'} found.`;
+};
+$('clearAlerts').onclick=()=>{alerts=[];saveAll();updateBadge();renderAlerts()};
+setTimeout(()=>{if(settings.weekly&&sites.length)runCheckups(false)},3500);  // after the splash screen
 
 /* ---------- your website detail (past + present scores) ---------- */
 function openSite(host){
@@ -301,7 +440,8 @@ function openSite(host){
   const act=el('div');act.style.cssText='display:flex;gap:8px;margin:12px 0';
   const re=el('button',0,'Rescan now');re.onclick=()=>scan(recs[0]?.url||host);
   const rm=el('button','ghost','Remove');rm.onclick=()=>{sites=sites.filter(x=>x!==host);saveAll();stack.pop();show('home',false);renderHome()};
-  act.append(re,rm);out.append(act);
+  const cm=el('button','ghost','Compare');cm.onclick=()=>openCompare(recs[0]?.url||host);
+  act.append(re,cm,rm);out.append(act);
   out.append(el('h3',0,'Score history'));
   const card=el('div','card');
   if(!recs.length)card.append(el('div','empty','No scans yet.'));
@@ -324,21 +464,22 @@ $('openTop').onclick=()=>{show('topView');loadTop();topTimer=setInterval(loadTop
 
 /* ---------- account ---------- */
 function refreshAcct(){
-  $('sName').value=settings.name;$('sSave').checked=settings.saveHistory;$('sAuto').checked=settings.autoSave;$('sNight').checked=settings.theme==='dark';
+  $('sName').value=settings.name;$('sSave').checked=settings.saveHistory;$('sAuto').checked=settings.autoSave;$('sWeekly').checked=settings.weekly;$('sNight').checked=settings.theme==='dark';
   $('dataSummary').textContent=`${history.length} saved scan${history.length===1?'':'s'} · ${sites.length} website${sites.length===1?'':'s'} tracked`;
 }
 $('openAcct').onclick=()=>{refreshAcct();show('acctView')};
 $('sName').oninput=e=>{settings.name=e.target.value;saveAll()};
 $('sSave').onchange=e=>{settings.saveHistory=e.target.checked;saveAll()};
 $('sAuto').onchange=e=>{settings.autoSave=e.target.checked;saveAll()};
+$('sWeekly').onchange=e=>{settings.weekly=e.target.checked;saveAll()};
 $('sNight').onchange=e=>setTheme(e.target.checked?'dark':'light');
 $('bExport').onclick=()=>{
-  const blob=new Blob([JSON.stringify({settings,sites,history},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({settings,sites,history,alerts},null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='fixseo-data.json';a.click();
 };
 $('bClearRecent').onclick=()=>{if(confirm('Clear recent searches? Score history for saved websites is kept.')){history=history.filter(h=>sites.includes(h.host));hidden=[...sites];saveAll();refreshAcct()}};
 $('bClearSites').onclick=()=>{if(confirm('Remove all saved websites and their score history?')){history=history.filter(h=>!sites.includes(h.host));hidden=hidden.filter(x=>!sites.includes(x));sites=[];saveAll();refreshAcct()}};
-$('bReset').onclick=()=>{if(confirm('Delete ALL data and settings on this device?')){history=[];sites=[];hidden=[];settings={...defaults};saveAll();setTheme('light');refreshAcct()}};
+$('bReset').onclick=()=>{if(confirm('Delete ALL data and settings on this device?')){history=[];sites=[];hidden=[];alerts=[];settings={...defaults};saveAll();setTheme('light');refreshAcct()}};
 
 renderHome();
 </script></body></html>

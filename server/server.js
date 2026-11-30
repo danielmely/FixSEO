@@ -1,7 +1,7 @@
 import express from "express";
 import cors from "cors";
 import crypto from "node:crypto";
-import { analyze } from "./analyze.js";
+import { analyzeSite, compareScans } from "./site.js";
 import { generateFix } from "./fixes.js";
 import { topState, startTopSchedule } from "./top.js";
 
@@ -36,27 +36,50 @@ app.get("/health", (_, res) => res.json({ ok: true }));
 // Top 50 sites by FixSEO score (scanned from the most-visited sites list, refreshed daily)
 app.get("/top", (_, res) => res.json(topState));
 
+const clampPages = (n) => Math.min(8, Math.max(1, Number(n) || 6));
+
+function storeScan(result) {
+  const scanId = crypto.randomUUID();
+  scans.set(scanId, { at: Date.now(), result });
+  const { contexts, ...publicResult } = result;
+  return { scanId, ...publicResult };
+}
+
 app.post("/analyze", async (req, res) => {
   try {
-    const result = await analyze(req.body?.url);
-    const scanId = crypto.randomUUID();
-    scans.set(scanId, { at: Date.now(), result });
-    const { context, ...publicResult } = result;
-    res.json({ scanId, ...publicResult });
+    const result = await analyzeSite(req.body?.url, { maxPages: clampPages(req.body?.maxPages) });
+    res.json(storeScan(result));
   } catch (e) {
     res.status(400).json({ error: e.message || "Couldn't scan that site" });
   }
 });
 
+// Compare your site against a competitor
+app.post("/compare", async (req, res) => {
+  try {
+    const { urlA, urlB } = req.body || {};
+    const [a, b] = await Promise.all([
+      analyzeSite(urlA, { maxPages: 4 }),
+      analyzeSite(urlB, { maxPages: 4 }),
+    ]);
+    res.json({ a: storeScan(a), b: storeScan(b), compare: compareScans(a, b) });
+  } catch (e) {
+    res.status(400).json({ error: e.message || "Couldn't compare those sites" });
+  }
+});
+
 app.post("/fix", async (req, res) => {
   try {
-    const { scanId, checkId } = req.body || {};
+    const { scanId, checkId, pageUrl } = req.body || {};
     const scan = scans.get(scanId);
     if (!scan) return res.status(404).json({ error: "Scan expired. Run the scan again." });
     const check = scan.result.checks.find((c) => c.id === checkId);
     if (!check) return res.status(404).json({ error: "Unknown issue" });
-    const fix = await generateFix(check, scan.result.context);
-    res.json(fix);
+    // Fix the page you pick, otherwise the first page that has this problem
+    const target = pageUrl && scan.result.contexts[pageUrl] ? pageUrl : (check.failingPages?.[0] || scan.result.url);
+    const ctx = scan.result.contexts[target] || scan.result.contexts[scan.result.url];
+    const fix = await generateFix(check, ctx);
+    res.json({ ...fix, pageUrl: ctx.url });
   } catch (e) {
     res.status(500).json({ error: e.message || "Couldn't generate the fix" });
   }

@@ -44,7 +44,28 @@ async function get(url, timeoutMs = 15000) {
   return { res, text, ms: Date.now() - start };
 }
 
+const existsCache = new Map(); // url -> {at, ok}; avoids re-checking robots/sitemap for every page of a site
 async function exists(url) {
+  const key = String(url);
+  const hit = existsCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.ok;
+  const ok = await existsUncached(url);
+  existsCache.set(key, { at: Date.now(), ok });
+  return ok;
+}
+
+// Fetch a small text file (e.g. sitemap.xml) from a public address; null on failure.
+export async function getText(url) {
+  try {
+    await assertPublic(new URL(url));
+    const r = await fetch(url, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(8000) });
+    return r.ok ? (await r.text()).slice(0, 500000) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function existsUncached(url) {
   try {
     await assertPublic(url);
     const r = await fetch(url, {
@@ -86,7 +107,7 @@ export async function analyze(input) {
   const origin = finalUrl.origin;
   const $ = cheerio.load(html);
 
-  const bodyText = $("body").clone().find("script,style,noscript").remove().end().text().replace(/\s+/g, " ").trim();
+  const bodyText = $("body").clone().find("script,style,noscript").remove().end().find("p,div,li,h1,h2,h3,h4,h5,h6,br,td,a,span,section,article,footer,header").append(" ").end().text().replace(/\s+/g, " ").trim();
   const words = bodyText ? bodyText.split(" ").length : 0;
   const title = $("title").first().text().trim();
   const metaDesc = $('meta[name="description"]').attr("content")?.trim() || "";
@@ -97,11 +118,12 @@ export async function analyze(input) {
   const links = $("a[href]").toArray().map((a) => $(a).attr("href"));
   let internal = 0, external = 0;
   const externalHosts = new Set();
+  const internalHrefs = [];
   for (const h of links) {
     try {
       const u = new URL(h, finalUrl);
       if (!/^https?:$/.test(u.protocol)) continue;
-      if (u.hostname === finalUrl.hostname) internal++;
+      if (u.hostname === finalUrl.hostname) { internal++; u.hash = ""; internalHrefs.push(u.href); }
       else { external++; externalHosts.add(u.hostname.replace(/^www\./, "")); }
     } catch {}
   }
@@ -194,5 +216,5 @@ export async function analyze(input) {
     snippet: bodyText.slice(0, 1500), imagesMissingAlt: imgsNoAlt.slice(0, 8).map((i) => $(i).attr("src") || ""),
     ldTypes, wordCount: words,
   };
-  return { url: finalUrl.href, httpStatus: res.status, overall, categories, checks, context };
+  return { url: finalUrl.href, httpStatus: res.status, overall, categories, checks, context, internalHrefs };
 }
