@@ -14,14 +14,13 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             GeometryReader { geo in
-              ScrollView {
                 VStack(spacing: 16) {
                 // Top half: logo + big history card
                 VStack(spacing: 10) {
                     Image(scheme == .dark ? "FixSEOLogoDark" : "FixSEOLogo")
                         .resizable()
                         .scaledToFit()
-                        .frame(height: 220)
+                        .frame(height: min(220, geo.size.height * 0.27))
                     historyCard
                 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
@@ -67,10 +66,9 @@ struct HomeView: View {
             }
                 .padding(.horizontal)
                 .padding(.bottom)
-                .frame(minHeight: geo.size.height)
-              }
-              .scrollBounceBehavior(.basedOnSize)
+                .frame(width: geo.size.width, height: geo.size.height)   // fixed page: only the Recent Searches list scrolls
             }
+            .ignoresSafeArea(.keyboard)
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

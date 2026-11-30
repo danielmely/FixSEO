@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head>
+<html class="lock" lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FixSEO</title>
 <link rel="icon" href="/favicon.png">
@@ -16,7 +16,9 @@ button.ghost{background:var(--code);color:var(--text)}button.danger{background:#
 #theme{position:fixed;top:14px;right:14px;width:44px;height:44px;border-radius:50%;padding:0;font-size:22px;background:var(--card);color:var(--text);z-index:10;box-shadow:0 1px 4px #0003}
 .view{display:none}.view.on{display:block}
 /* home: card above, search centered, cards below */
-#home.on{display:grid;grid-template-rows:1fr auto 1fr;min-height:calc(100vh - 32px);gap:16px}
+#home.on{display:grid;grid-template-rows:1fr auto 1fr;height:calc(100vh - 32px);height:calc(100dvh - 32px);gap:16px;overflow:hidden}
+html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
+.list{overscroll-behavior:contain}
 .top{align-self:end;display:flex;flex-direction:column;gap:10px}
 .logo{display:block;width:min(240px,30vh);margin:0 auto}
 .bottom{align-self:start}
@@ -203,7 +205,7 @@ setTheme(settings.theme);
 let stack=['home'], topTimer=null;
 function show(v,push=true){
   clearInterval(topTimer);
-  document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));$(v).classList.add('on');$('bell').style.display=v==='home'?'block':'none';
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));$(v).classList.add('on');$('bell').style.display=v==='home'?'block':'none';$('theme').style.display=v==='home'?'block':'none';document.documentElement.classList.toggle('lock',v==='home');
   if(push)stack.push(v);window.scrollTo(0,0);
 }
 document.querySelectorAll('.back').forEach(b=>b.onclick=()=>{stack.pop();const v=stack[stack.length-1]||'home';show(v,false);if(v==='home')renderHome()});
