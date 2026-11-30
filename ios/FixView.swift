@@ -18,6 +18,11 @@ struct FixView: View {
                         .foregroundStyle(.secondary)
 
                     if let fix {
+                        if let page = fix.pageUrl, (check.failingPages?.count ?? 0) > 1, let path = URL(string: page)?.path {
+                            Text("For page: \(path.isEmpty ? "/" : path)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
                         if !fix.summary.isEmpty {
                             Text(fix.summary).font(.body)
                         }

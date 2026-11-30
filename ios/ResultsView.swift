@@ -19,7 +19,23 @@ struct ResultsView: View {
                         .lineLimit(1)
 
                     HStack(spacing: 12) {
-                        ForEach(SEOCategory.allCases) { cat in
+                        if let pages = result.pages, pages.count > 1 {
+                Section("Pages scanned (\(pages.count))") {
+                    ForEach(pages) { p in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.path).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text("On \(p.categories.onpage.score) · Tech \(p.categories.technical.score) · Off \(p.categories.offpage.score) · Local \(p.categories.local.score)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            ScoreBadge(score: p.overall)
+                        }
+                    }
+                }
+            }
+
+            ForEach(SEOCategory.allCases) { cat in
                             VStack(spacing: 6) {
                                 ScoreRing(score: cat.score(in: result.categories), size: 62, lineWidth: 7)
                                 Text(cat.title)
@@ -49,7 +65,10 @@ struct ResultsView: View {
         .navigationTitle("Results")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink(value: Route.compare(result.url)) {
+                    Label("Compare", systemImage: "arrow.left.arrow.right")
+                }
                 Button {
                     store.toggleSite(host)
                 } label: {

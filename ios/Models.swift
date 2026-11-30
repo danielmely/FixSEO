@@ -19,6 +19,7 @@ struct SEOCheck: Codable, Identifiable {
     let points: Int
     let max: Int
     let detail: String
+    let failingPages: [String]?
 
     var needsFix: Bool { status == "fail" || status == "warn" }
 }
@@ -29,6 +30,48 @@ struct ScanResult: Codable {
     let overall: Int
     let categories: Categories
     let checks: [SEOCheck]
+    let pagesScanned: Int?
+    let pages: [PageScore]?
+}
+
+struct PageScore: Codable, Identifiable {
+    let url: String
+    let path: String
+    let overall: Int
+    let categories: Categories
+    var id: String { url }
+}
+
+struct CompareRow: Codable, Identifiable {
+    let id: String
+    let category: String
+    let title: String
+    let you: String
+    let them: String
+    let youDetail: String
+    let themDetail: String
+}
+
+struct CompareSummary: Codable {
+    let overallDiff: Int
+    let categoryDiff: [String: Int]
+    let behind: [CompareRow]
+    let ahead: [CompareRow]
+}
+
+struct CompareResponse: Codable {
+    let a: ScanResult
+    let b: ScanResult
+    let compare: CompareSummary
+}
+
+struct AlertItem: Codable, Identifiable, Hashable {
+    var id = UUID()
+    let host: String
+    let old: Int
+    let new: Int
+    let date: Date
+    var read: Bool = false
 }
 
 struct FixResult: Codable {
@@ -38,6 +81,7 @@ struct FixResult: Codable {
     let steps: [String]
     let code: String
     let `where`: String
+    let pageUrl: String?
 }
 
 enum SEOCategory: String, CaseIterable, Identifiable {
@@ -96,6 +140,8 @@ enum Route: Hashable {
     case site(String)
     case top
     case account
+    case compare(String)
+    case alerts
 }
 
 extension ScanResult: Hashable {

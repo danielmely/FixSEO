@@ -15,10 +15,18 @@ struct ScanRecord: Codable, Identifiable, Hashable {
 
 /// Stores scan history and tracked websites on this device (UserDefaults).
 final class HistoryStore: ObservableObject {
+    static let shared = HistoryStore()
+
     @Published var history: [ScanRecord] { didSet { save() } }
     @Published var sites: [String] { didSet { save() } }
     /// Websites hidden from Recent Searches (their score history is kept if they're saved in Your Websites).
     @Published var hiddenFromRecent: [String] { didSet { save() } }
+    /// Score-change alerts created by weekly checkups.
+    @Published var alerts: [AlertItem] { didSet { save() } }
+    @Published var lastCheck: Date?
+    private var isChecking = false
+
+    var unreadCount: Int { alerts.filter { !$0.read }.count }
 
     private let defaults = UserDefaults.standard
 
@@ -29,12 +37,18 @@ final class HistoryStore: ObservableObject {
         } else { history = [] }
         sites = defaults.stringArray(forKey: "fx_sites") ?? []
         hiddenFromRecent = defaults.stringArray(forKey: "fx_hidden") ?? []
+        if let d = defaults.data(forKey: "fx_alerts"),
+           let a = try? JSONDecoder().decode([AlertItem].self, from: d) {
+            alerts = a
+        } else { alerts = [] }
+        lastCheck = defaults.object(forKey: "fx_lastcheck") as? Date
     }
 
     private func save() {
         if let d = try? JSONEncoder().encode(history) { defaults.set(d, forKey: "fx_history") }
         defaults.set(sites, forKey: "fx_sites")
         defaults.set(hiddenFromRecent, forKey: "fx_hidden")
+        if let d = try? JSONEncoder().encode(alerts) { defaults.set(d, forKey: "fx_alerts") }
     }
 
     static func host(of url: String) -> String {
@@ -75,7 +89,12 @@ final class HistoryStore: ObservableObject {
     func isSaved(_ host: String) -> Bool { sites.contains(host) }
 
     func toggleSite(_ host: String) {
-        if let i = sites.firstIndex(of: host) { sites.remove(at: i) } else { sites.append(host) }
+        if let i = sites.firstIndex(of: host) {
+            sites.remove(at: i)
+        } else {
+            sites.append(host)
+            Notifier.requestPermission()   // so we can alert you about score changes
+        }
     }
 
     // MARK: - Clearing
@@ -101,8 +120,55 @@ final class HistoryStore: ObservableObject {
     }
 
     func resetAll() {
-        history = []; sites = []; hiddenFromRecent = []
-        for k in ["saveHistory", "autoSave", "displayName", "isNightMode"] { defaults.removeObject(forKey: k) }
+        history = []; sites = []; hiddenFromRecent = []; alerts = []; lastCheck = nil
+        defaults.removeObject(forKey: "fx_lastcheck")
+        for k in ["saveHistory", "autoSave", "weeklyCheckups", "displayName", "isNightMode"] { defaults.removeObject(forKey: k) }
+    }
+
+    // MARK: - Weekly checkups
+
+    func markRead(_ id: UUID) {
+        if let i = alerts.firstIndex(where: { $0.id == id }) { alerts[i].read = true }
+    }
+    func clearAlerts() { alerts = [] }
+
+    /// Re-scans saved websites that haven't been checked for 7 days (or all of them if `manual`).
+    /// Creates an alert when a site's score moves by 5 points or more.
+    @MainActor
+    @discardableResult
+    func runCheckups(manual: Bool = false) async -> (checked: Int, changed: Int) {
+        let weekly = defaults.object(forKey: "weeklyCheckups") as? Bool ?? true
+        guard manual || weekly, !isChecking else { return (0, 0) }
+        isChecking = true
+        defer { isChecking = false }
+
+        let week: TimeInterval = 7 * 24 * 3600
+        let due = sites.filter { host in
+            guard let last = records(for: host).first else { return true }
+            return manual || Date().timeIntervalSince(last.date) > week
+        }.prefix(5)
+
+        var changed = 0
+        for host in due {
+            let prev = records(for: host).first
+            do {
+                let r = try await APIClient.analyze(url: prev?.url ?? host)
+                record(r)
+                if let old = prev?.overall, abs(r.overall - old) >= 5 {
+                    alerts.insert(AlertItem(host: host, old: old, new: r.overall, date: Date()), at: 0)
+                    changed += 1
+                    let up = r.overall > old
+                    Notifier.notify(title: "FixSEO",
+                                    body: "\(host) \(up ? "improved" : "dropped"): \(old) → \(r.overall)")
+                }
+            } catch {
+                continue   // site unreachable this time; try again next run
+            }
+        }
+        if alerts.count > 50 { alerts.removeLast(alerts.count - 50) }
+        lastCheck = Date()
+        defaults.set(lastCheck, forKey: "fx_lastcheck")
+        return (due.count, changed)
     }
 
     // MARK: - Export

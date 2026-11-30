@@ -17,7 +17,7 @@ struct APIClient {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(body)
-        req.timeoutInterval = 60
+        req.timeoutInterval = 90
 
         let (data, response) = try await URLSession.shared.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -30,6 +30,10 @@ struct APIClient {
 
     static func analyze(url: String) async throws -> ScanResult {
         try await post("analyze", body: ["url": url])
+    }
+
+    static func compare(urlA: String, urlB: String) async throws -> CompareResponse {
+        try await post("compare", body: ["urlA": urlA, "urlB": urlB])
     }
 
     static func top() async throws -> TopResponse {

@@ -73,6 +73,23 @@ struct HomeView: View {
             }
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { path.append(.alerts) } label: {
+                        Image(systemName: store.unreadCount > 0 ? "bell.badge.fill" : "bell.fill")
+                            .foregroundStyle(store.unreadCount > 0 ? Color.red : Color.accentColor)
+                            .overlay(alignment: .topTrailing) {
+                                if store.unreadCount > 0 {
+                                    Text("\(store.unreadCount)")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(Color.red, in: Capsule())
+                                        .offset(x: 10, y: -8)
+                                }
+                            }
+                    }
+                    .accessibilityLabel("Alerts")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         withAnimation { isNightMode.toggle() }
@@ -89,6 +106,8 @@ struct HomeView: View {
                 case .site(let host): WebsiteDetailView(host: host, onRescan: { scan($0) })
                 case .top: TopRankedView(onScan: { scan($0, fixes: false) })
                 case .account: AccountView()
+                case .compare(let url): CompareView(initialURL: url)
+                case .alerts: AlertsView(onOpen: { path.append(.site($0)) })
                 }
             }
         }

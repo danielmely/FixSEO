@@ -4,7 +4,12 @@ import SwiftUI
 struct FixSEOApp: App {
     @State private var showSplash = true
     @AppStorage("isNightMode") private var isNightMode = false
-    @StateObject private var store = HistoryStore()
+    @StateObject private var store = HistoryStore.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        CheckupScheduler.register()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -18,10 +23,15 @@ struct FixSEOApp: App {
                 }
             }
             .preferredColorScheme(isNightMode ? .dark : .light)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { CheckupScheduler.schedule() }
+                if phase == .active && !showSplash { Task { await store.runCheckups() } }
+            }
             .task {
                 // Mandatory 2.5 second splash
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 withAnimation(.easeOut(duration: 0.3)) { showSplash = false }
+                await store.runCheckups()   // weekly catch-up for saved websites
             }
         }
     }

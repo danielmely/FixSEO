@@ -40,6 +40,9 @@ struct WebsiteDetailView: View {
                 } label: {
                     Label("Rescan now", systemImage: "arrow.clockwise")
                 }
+                NavigationLink(value: Route.compare(records.first?.url ?? host)) {
+                    Label("Compare with a competitor", systemImage: "arrow.left.arrow.right")
+                }
                 Button(role: .destructive) {
                     store.toggleSite(host)
                     dismiss()
