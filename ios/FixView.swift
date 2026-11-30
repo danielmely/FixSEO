@@ -62,22 +62,27 @@ struct CheckDetailView: View {
                     FixGuideView(fix: fix, check: shown)
                 }
 
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("What we found").font(.title3.weight(.bold))
+                        Text(shown.detail).font(.body).foregroundStyle(.secondary)
+                        if let pages = shown.failingPages, pages.count > 1 {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Pages affected").font(.subheadline.weight(.semibold)).padding(.top, 6)
+                                ForEach(pages, id: \.self) { p in
+                                    let path = URL(string: p)?.path ?? p
+                                    Text(path.isEmpty ? "/" : path)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
                     FoldBlock(title: "What it is", text: shown.what ?? "No description available.")
                     if let why = shown.why, !why.isEmpty {
                         FoldBlock(title: "Why it matters", text: why)
-                    }
-                    InfoBlock(title: "What we found", text: shown.detail)
-                    if let pages = shown.failingPages, pages.count > 1 {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Pages affected").font(.headline)
-                            ForEach(pages, id: \.self) { p in
-                                let path = URL(string: p)?.path ?? p
-                                Text(path.isEmpty ? "/" : path)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
                     }
                 }
             }
@@ -257,21 +262,44 @@ struct CheckDetailView: View {
     }
 }
 
-/// A title row with a chevron that expands to one short paragraph.
+/// A big, bold title row with a chevron that expands to one short paragraph.
 private struct FoldBlock: View {
     let title: LocalizedStringKey
     let text: String
     @State private var open = false
+
     var body: some View {
-        DisclosureGroup(isExpanded: $open) {
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
-        } label: {
-            Text(title).font(.headline)
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) { open.toggle() }
+            } label: {
+                HStack {
+                    Text(title)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Color.accentColor)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if open {
+                Text(text)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                    .transition(.opacity)
+            }
         }
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 }
 

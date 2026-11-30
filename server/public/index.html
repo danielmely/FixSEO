@@ -22,6 +22,13 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
 .top{align-self:end;display:flex;flex-direction:column;gap:10px}
 .logo{display:block;width:min(240px,30vh);margin:0 auto}
 .bottom{align-self:start}
+.fold{background:rgba(128,128,128,.14);border-radius:14px;margin:16px 0;overflow:hidden}
+.fold summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:16px;font-size:19px;font-weight:800}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary::after{content:'›';font-size:30px;line-height:1;font-weight:800;color:#2e7cf6;transition:transform .2s}
+.fold[open] summary::after{transform:rotate(90deg)}
+.fold p{margin:0;padding:0 16px 16px;font-size:16px;color:var(--mut);line-height:1.45}
+.found h3{font-size:19px;font-weight:800;margin:14px 0 6px;text-transform:none;letter-spacing:0;color:var(--text)}.found p{font-size:16px;color:var(--mut);margin:0 0 6px}
 .card{background:var(--card);border-radius:18px;padding:14px;box-shadow:0 1px 3px var(--line)}
 .big{padding:12px}
 .tabs{display:flex;background:var(--code);border-radius:10px;padding:3px;margin-bottom:8px}
@@ -403,9 +410,10 @@ function attachFix(row,scanId,c){
     }
     drawTop(fixes[fkey]);
     if(fixes[fkey]&&settings.pro)showSaved(fixes[fkey].fix);
-    const fold=(t,x)=>{const d=el('details');d.append(el('summary',0,t),el('p',0,x));return d};
-    info.append(fold('What it is',c.what||'No description available.'));if(c.why)info.append(fold('Why it matters',c.why));info.append(el('h3',0,'What we found'),el('p',0,c.detail));
-    if(c.failingPages?.length>1){info.append(el('h3',0,'Pages affected'));const ul=el('ul');c.failingPages.forEach(p=>{let x=p;try{x=new URL(p).pathname}catch{}ul.append(el('li',0,x))});info.append(ul)}
+    const fold=(t,x)=>{const d=el('details','fold');d.append(el('summary',0,t),el('p',0,x));return d};
+    const found=el('div','found');found.append(el('h3',0,'What we found'),el('p',0,c.detail));info.append(found);
+    if(c.failingPages?.length>1){found.append(el('h4',0,'Pages affected'));const ul=el('ul');c.failingPages.forEach(p=>{let x=p;try{x=new URL(p).pathname}catch{}ul.append(el('li',0,x))});found.append(ul)}
+    info.append(fold('What it is',c.what||'No description available.'));if(c.why)info.append(fold('Why it matters',c.why));
     panel.onclick=e=>e.stopPropagation();
   };
   row.onclick=()=>{if(panel){panel.remove();panel=null}else open()};
