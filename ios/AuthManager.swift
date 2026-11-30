@@ -48,6 +48,7 @@ struct CloudData: Codable {
     var hidden: [String] = []
     var alerts: [AlertItem] = []
     var fixes: [String: SavedFix] = [:]
+    var platforms: [String: String] = [:]
     var displayName: String = ""
     var language: String = "en"
     var saveHistory: Bool = true
@@ -55,6 +56,34 @@ struct CloudData: Codable {
     var weekly: Bool = true
     var notify: Bool = true
     var night: Bool = false
+
+    init(history: [ScanRecord] = [], sites: [String] = [], hidden: [String] = [], alerts: [AlertItem] = [],
+         fixes: [String: SavedFix] = [:], platforms: [String: String] = [:], displayName: String = "",
+         language: String = "en", saveHistory: Bool = true, autoSave: Bool = false, weekly: Bool = true,
+         notify: Bool = true, night: Bool = false) {
+        self.history = history; self.sites = sites; self.hidden = hidden; self.alerts = alerts
+        self.fixes = fixes; self.platforms = platforms; self.displayName = displayName
+        self.language = language; self.saveHistory = saveHistory; self.autoSave = autoSave
+        self.weekly = weekly; self.notify = notify; self.night = night
+    }
+
+    // Tolerant decoding: data saved by an older version of the app may be missing newer fields.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        history = try c.decodeIfPresent([ScanRecord].self, forKey: .history) ?? []
+        sites = try c.decodeIfPresent([String].self, forKey: .sites) ?? []
+        hidden = try c.decodeIfPresent([String].self, forKey: .hidden) ?? []
+        alerts = try c.decodeIfPresent([AlertItem].self, forKey: .alerts) ?? []
+        fixes = try c.decodeIfPresent([String: SavedFix].self, forKey: .fixes) ?? [:]
+        platforms = try c.decodeIfPresent([String: String].self, forKey: .platforms) ?? [:]
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? ""
+        language = try c.decodeIfPresent(String.self, forKey: .language) ?? "en"
+        saveHistory = try c.decodeIfPresent(Bool.self, forKey: .saveHistory) ?? true
+        autoSave = try c.decodeIfPresent(Bool.self, forKey: .autoSave) ?? false
+        weekly = try c.decodeIfPresent(Bool.self, forKey: .weekly) ?? true
+        notify = try c.decodeIfPresent(Bool.self, forKey: .notify) ?? true
+        night = try c.decodeIfPresent(Bool.self, forKey: .night) ?? false
+    }
 }
 
 private struct SessionResponse: Decodable {
@@ -198,7 +227,7 @@ final class AuthManager: ObservableObject {
     private func snapshot() -> CloudData {
         let h = HistoryStore.shared
         return CloudData(history: h.history, sites: h.sites, hidden: h.hiddenFromRecent, alerts: h.alerts,
-                         fixes: FixStore.exportAll(),
+                         fixes: FixStore.exportAll(), platforms: h.platforms,
                          displayName: defaults.string(forKey: "displayName") ?? "",
                          language: defaults.string(forKey: "appLanguage") ?? "en",
                          saveHistory: defaults.object(forKey: "saveHistory") as? Bool ?? true,
@@ -222,6 +251,7 @@ final class AuthManager: ObservableObject {
         for a in remote.alerts where !ids.contains(a.id) { al.append(a); ids.insert(a.id) }
         h.alerts = Array(al.sorted { $0.date > $1.date }.prefix(50))
         FixStore.merge(remote.fixes)
+        for (k, v) in remote.platforms where h.platforms[k] == nil { h.platforms[k] = v }
         // Settings: the account's saved settings win, so a new device looks like your old one.
         defaults.set(remote.displayName, forKey: "displayName")
         defaults.set(remote.language, forKey: "appLanguage")

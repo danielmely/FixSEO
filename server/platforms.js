@@ -1,0 +1,16 @@
+// The site types a user can pick. `hint` is general guidance for the AI; it must describe locations in plain
+// words and never promise exact menu labels.
+export const PLATFORMS = {
+  shopify: { name: "Shopify", hint: "Titles and meta descriptions are edited per page, product or collection in its 'Search engine listing' area in the admin. Code for the <head> goes in the theme code (the theme.liquid file, just above </head>). Advise duplicating the theme first so it can be restored." },
+  wordpress: { name: "WordPress", hint: "Self-hosted WordPress. Titles and descriptions are normally set with an SEO plugin (such as Yoast, Rank Math or All in One SEO) on each page's edit screen. Code for the <head> can be added with a header/footer code plugin or in the theme's header file (advise a child theme). Advise a backup first." },
+  wix: { name: "Wix", hint: "Per-page SEO settings are in that page's SEO settings in the editor or dashboard. Sitewide head code is added through the Custom Code area in the site settings and usually needs a paid plan. Image alt text is set in the image's settings." },
+  squarespace: { name: "Squarespace", hint: "Per-page SEO title and description are in the page's settings under SEO. Sitewide head code goes in the Code Injection area (needs a plan that allows it). Image alt text is in the image's edit settings." },
+  woocommerce: { name: "WooCommerce", hint: "WooCommerce runs on WordPress. Product and page SEO is set with an SEO plugin on the product or page edit screen. Head code follows the WordPress approach (header/footer code plugin or a child theme). Advise a backup first." },
+  bigcommerce: { name: "BigCommerce", hint: "Page and product SEO fields are in each page's or product's settings. Sitewide head code is best added through the Script Manager rather than editing theme files." },
+  webflow: { name: "Webflow", hint: "Per-page SEO title and description are in Page Settings. Sitewide head code goes in the site's Custom Code settings (head section), and per-page code in that page's Custom Code settings. The site must be published again for changes to go live." },
+  magento: { name: "Magento (Adobe Commerce)", hint: "Meta title and description are in each product, category or CMS page's Search Engine Optimization section in the admin. Sitewide head code is added in the design configuration's HTML Head area. Caches usually need to be refreshed afterwards." },
+  godaddy: { name: "GoDaddy Website Builder", hint: "Per-page SEO settings are in the page's settings in the editor. Custom head code may be limited on this platform; if a code fix isn't possible there, say so honestly and give the closest option." },
+  weebly: { name: "Weebly", hint: "Per-page SEO settings are in that page's settings. Sitewide header code can be added in the site's SEO or header-code settings. Some code changes may be limited; say so honestly if so." },
+  other: { name: "a custom-coded or other website", hint: "Give generic steps: open the page's HTML file or template in the site's code or hosting file manager, make the change, save and upload it. Mention that on a content system the template may be shared by several pages." },
+};
+export const platformName = (id) => PLATFORMS[id]?.name || "";

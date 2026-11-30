@@ -90,6 +90,7 @@ struct FixResult: Codable {
     let language: String?
     let alternatives: [String]?
     let platformSteps: [PlatformSteps]?
+    let platform: String?
     let verify: [String]?
     let warnings: [String]?
     let placeholders: [String]?

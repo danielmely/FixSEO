@@ -23,6 +23,8 @@ final class HistoryStore: ObservableObject {
     @Published var hiddenFromRecent: [String] { didSet { save() } }
     /// Score-change alerts created by weekly checkups.
     @Published var alerts: [AlertItem] { didSet { save() } }
+    /// Site type per website (host -> SitePlatform id).
+    @Published var platforms: [String: String] { didSet { save() } }
     @Published var lastCheck: Date?
     private var isChecking = false
 
@@ -41,6 +43,7 @@ final class HistoryStore: ObservableObject {
            let a = try? JSONDecoder().decode([AlertItem].self, from: d) {
             alerts = a
         } else { alerts = [] }
+        platforms = defaults.dictionary(forKey: "fx_platforms") as? [String: String] ?? [:]
         lastCheck = defaults.object(forKey: "fx_lastcheck") as? Date
     }
 
@@ -48,8 +51,11 @@ final class HistoryStore: ObservableObject {
         if let d = try? JSONEncoder().encode(history) { defaults.set(d, forKey: "fx_history") }
         defaults.set(sites, forKey: "fx_sites")
         defaults.set(hiddenFromRecent, forKey: "fx_hidden")
+        defaults.set(platforms, forKey: "fx_platforms")
         if let d = try? JSONEncoder().encode(alerts) { defaults.set(d, forKey: "fx_alerts") }
     }
+
+    func platform(for host: String) -> String { platforms[host] ?? "" }
 
     static func host(of url: String) -> String {
         var h = URL(string: url)?.host ?? url
@@ -123,6 +129,7 @@ final class HistoryStore: ObservableObject {
         history = []; sites = []; hiddenFromRecent = []; alerts = []; lastCheck = nil
         defaults.removeObject(forKey: "fx_lastcheck")
         FixStore.clearAll()
+        platforms = [:]
         for k in ["saveHistory", "autoSave", "weeklyCheckups", "notifyChanges", "appLanguage", "displayName", "isNightMode"] { defaults.removeObject(forKey: k) }
     }
 

@@ -141,3 +141,11 @@
 "nice work" = "buen trabajo";
 "tap to see what changed" = "toca para ver qué cambió";
 "Copy-and-paste" = "Copiar y pegar";
+"Select your site type" = "Selecciona el tipo de tu sitio";
+"What kind of site do you use?" = "¿Qué tipo de sitio usas?";
+"Site type" = "Tipo de sitio";
+"You changed your site type. Rescan to update your results and fixes." = "Cambiaste el tipo de sitio. Vuelve a analizar para actualizar tus resultados y soluciones.";
+"You changed your site type. Go back and tap Rescan now to update your results, then tap Fix." = "Cambiaste el tipo de sitio. Regresa y toca Analizar de nuevo ahora para actualizar tus resultados; luego toca Solucionar.";
+"Steps for" = "Pasos para";
+"More details" = "Más detalles";
+"Replace the %lld [REPLACE: …] item(s) in the code with your real details before you publish." = "Reemplaza los %lld elementos [REPLACE: …] del código con tus datos reales antes de publicar.";

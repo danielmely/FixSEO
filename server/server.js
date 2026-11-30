@@ -3,6 +3,7 @@ import cors from "cors";
 import crypto from "node:crypto";
 import { analyzeSite, compareScans } from "./site.js";
 import { generateFix, Tracker } from "./fixes.js";
+import { PLATFORMS } from "./platforms.js";
 import { mountAuth } from "./auth.js";
 import { topState, startTopSchedule } from "./top.js";
 
@@ -77,7 +78,8 @@ setInterval(() => { for (const [k, j] of jobs) if (Date.now() - j.created > 15 *
 
 // Starts a fix in the background and returns a job id to poll for REAL progress.
 app.post("/fix/start", (req, res) => {
-  const { scanId, checkId, pageUrl, lang } = req.body || {};
+  const { scanId, checkId, pageUrl, lang, platform: plat } = req.body || {};
+  const P = Object.hasOwn(PLATFORMS, plat) ? plat : "other";
   const scan = scans.get(scanId);
   if (!scan) return res.status(404).json({ error: "Scan expired. Run the scan again." });
   const check = scan.result.checks.find((c) => c.id === checkId);
@@ -85,13 +87,13 @@ app.post("/fix/start", (req, res) => {
   const target = pageUrl && scan.result.contexts[pageUrl] ? pageUrl : (check.failingPages?.[0] || scan.result.url);
   const ctx = scan.result.contexts[target] || scan.result.contexts[scan.result.url];
   const L = ["es", "fr"].includes(lang) ? lang : "en";
-  const key = `${scanId}|${checkId}|${ctx.url}|${L}`;
+  const key = `${scanId}|${checkId}|${ctx.url}|${L}|${P}`;
   const id = crypto.randomUUID();
   const job = { created: Date.now(), tracker: new Tracker(), done: false };
   jobs.set(id, job);
   const cached = fixCache.get(key);
   if (cached) { job.done = true; job.tracker.finished = true; job.result = { ...cached, pageUrl: ctx.url }; }
-  else generateFix(check, ctx, job.tracker, L).then((fix) => {
+  else generateFix(check, ctx, job.tracker, L, P).then((fix) => {
     if (fix.verified) fixCache.set(key, fix);
     job.result = { ...fix, pageUrl: ctx.url };
   }).catch((e) => { job.error = e.message || "Couldn't generate the fix"; })

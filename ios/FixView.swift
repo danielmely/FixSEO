@@ -25,6 +25,8 @@ struct CheckDetailView: View {
     let siteUrl: String
     let check: SEOCheck
     var showFix: Bool = true
+    /// True after the site type was changed and before the site is scanned again.
+    var fixLocked: Bool = false
 
     @EnvironmentObject private var store: HistoryStore
     @ObservedObject private var pro = StoreManager.shared
@@ -45,6 +47,9 @@ struct CheckDetailView: View {
     private var shown: SEOCheck { liveCheck ?? check }
     private var currentScanId: String { liveScanId ?? scanId }
     private var host: String { HistoryStore.host(of: siteUrl) }
+    private var platformId: String { store.platform(for: host) }
+    /// Fixes are saved per website AND site type, because the steps differ by platform.
+    private var saveKey: String { "\(host)|\(platformId)" }
 
     var body: some View {
         ScrollView {
@@ -111,6 +116,10 @@ struct CheckDetailView: View {
                 }
                 .padding(14)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            } else if fixLocked {
+                Text("You changed your site type. Go back and tap Rescan now to update your results, then tap Fix.")
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
             } else {
                 if let fixDate, fix != nil, pro.isPro {
                     Text("Showing your most recent fix for this item (\(fixDate.formatted(.relative(presentation: .named)))).")
@@ -166,7 +175,7 @@ struct CheckDetailView: View {
 
     private func restoreSaved() {
         guard fix == nil, !loading else { return }
-        if let saved = FixStore.load(host: host, checkId: check.id) {
+        if let saved = FixStore.load(host: saveKey, checkId: check.id) {
             fix = saved.fix
             fixDate = saved.date
         }
@@ -184,7 +193,7 @@ struct CheckDetailView: View {
         stageLabel = "Starting"
         defer { loading = false }
         do {
-            let jobId = try await APIClient.startFix(scanId: currentScanId, checkId: check.id)
+            let jobId = try await APIClient.startFix(scanId: currentScanId, checkId: check.id, platform: platformId)
             var failures = 0
             while true {
                 try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -201,7 +210,7 @@ struct CheckDetailView: View {
                         } else if let result = st.result {
                             fix = result
                             fixDate = Date()
-                            FixStore.save(result, host: host, checkId: check.id)
+                            FixStore.save(result, host: saveKey, checkId: check.id)
                         } else {
                             errorMessage = "No result came back. Please try again."
                             fix = previous; fixDate = previousDate
@@ -259,38 +268,32 @@ private struct InfoBlock: View {
     }
 }
 
-/// The full step-by-step guide returned by the server.
+/// The fix, kept short: the code (if any) and the steps for the user's site type. Everything else is tucked into "More details".
 struct FixGuideView: View {
     let fix: FixResult
     let check: SEOCheck
     @State private var copied = false
 
     private var isVerified: Bool { fix.verified ?? false }
-    private var whereText: String { fix.where }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            statusBox
-
-            if !fix.summary.isEmpty {
-                Text(fix.summary).font(.body)
+        VStack(alignment: .leading, spacing: 16) {
+            if let ph = fix.placeholders, !ph.isEmpty {
+                Label("Replace the \(ph.count) [REPLACE: …] item(s) in the code with your real details before you publish.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
             }
-
-            if let page = fix.pageUrl, (check.failingPages?.count ?? 0) > 1, let path = URL(string: page)?.path {
-                Text("For page: \(path.isEmpty ? "/" : path)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-
-            if let warnings = fix.warnings, !warnings.isEmpty {
-                section("Before you start", items: warnings, bullet: "exclamationmark.triangle.fill", tint: .orange)
+            if !isVerified {
+                Label("Code withheld for your safety", systemImage: "exclamationmark.shield.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.orange)
             }
 
             if !fix.code.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Where to put it").font(.headline)
-                    Text(whereText).font(.subheadline)
-
+                    Text(fix.where).font(.subheadline)
                     HStack {
                         Text("Copy & paste").font(.headline)
                         Spacer()
@@ -312,15 +315,15 @@ struct FixGuideView: View {
                     }
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
                 }
-
-                if let alts = fix.alternatives, !alts.isEmpty {
-                    section("Other options (not code)", items: alts, bullet: "circle.fill", tint: .secondary)
-                }
             }
 
             if !fix.steps.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Step by step").font(.headline)
+                    if let id = fix.platform, let name = SitePlatform.name(for: id) {
+                        Text("\(L("Steps for")) \(name)").font(.headline)
+                    } else {
+                        Text("Step by step").font(.headline)
+                    }
                     ForEach(Array(fix.steps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 8) {
                             Text("\(i + 1).").bold()
@@ -330,68 +333,33 @@ struct FixGuideView: View {
                 }
             }
 
-            if let platforms = fix.platformSteps, !platforms.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Steps for your website builder").font(.headline)
-                    ForEach(platforms, id: \.self) { p in
-                        DisclosureGroup(p.platform) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(Array(p.steps.enumerated()), id: \.offset) { i, s in
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Text("\(i + 1).").bold()
-                                        Text(s)
-                                    }
-                                    .font(.subheadline)
-                                }
-                            }
-                            .padding(.top, 6)
-                        }
+            DisclosureGroup("More details") {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !fix.summary.isEmpty { Text(fix.summary).font(.subheadline) }
+                    if isVerified {
+                        detail("Checked before showing you", items: fix.verification ?? [], icon: "checkmark.shield.fill", tint: .green)
+                    } else {
+                        detail("Code withheld for your safety", items: fix.problems ?? [], icon: "exclamationmark.shield.fill", tint: .orange)
                     }
+                    detail("Before you start", items: fix.warnings ?? [], icon: "exclamationmark.triangle.fill", tint: .orange)
+                    detail("Other options (not code)", items: fix.alternatives ?? [], icon: "circle.fill", tint: .secondary)
+                    detail("How to check it worked", items: fix.verify ?? [], icon: "checkmark.circle", tint: .green)
                 }
-            }
-
-            if let verify = fix.verify, !verify.isEmpty {
-                section("How to check it worked", items: verify, bullet: "checkmark.circle", tint: .green)
+                .padding(.top, 8)
             }
         }
     }
 
     @ViewBuilder
-    private var statusBox: some View {
-        if isVerified {
+    private func detail(_ title: LocalizedStringKey, items: [String], icon: String, tint: Color) -> some View {
+        if !items.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Checked before showing you", systemImage: "checkmark.shield.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
-                ForEach(fix.verification ?? [], id: \.self) { v in
-                    Text("• \(v)").font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Code withheld for your safety", systemImage: "exclamationmark.shield.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
-                ForEach(fix.problems ?? [], id: \.self) { p in
-                    Text("• \(p)").font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-        }
-    }
-
-    private func section(_ title: String, items: [String], bullet: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            ForEach(items, id: \.self) { item in
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: bullet).foregroundStyle(tint).font(.caption).padding(.top, 3)
-                    Text(item).font(.subheadline)
+                Text(title).font(.subheadline.weight(.semibold))
+                ForEach(items, id: \.self) { item in
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: icon).foregroundStyle(tint).font(.caption).padding(.top, 3)
+                        Text(item).font(.footnote)
+                    }
                 }
             }
         }

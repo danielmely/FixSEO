@@ -5,6 +5,7 @@
 // Problems found in step 2 or 3 are sent back for repair (up to 2 rounds). If it still can't pass,
 // the code is WITHHELD and the user only gets safe, code-free guidance.
 import { SPEC } from "./spec.js";
+import { PLATFORMS } from "./platforms.js";
 import { validateFix, findPlaceholders } from "./validate.js";
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
@@ -70,8 +71,7 @@ const SCHEMA = `{
  "language": "html | text | xml | none",
  "code": "the exact copy-and-paste snippet, or an empty string for steps-only fixes",
  "alternatives": ["optional plain-text alternatives (titles/descriptions only), otherwise []"],
- "steps": ["5 to 9 detailed numbered-style steps (do NOT include numbers). Each says exactly what to open, find, replace, paste and save, written for a non-technical business owner"],
- "platformSteps": [{"platform": "WordPress", "steps": ["click-by-click steps"]}],
+ "steps": ["4 to 8 short steps (do NOT include numbers), written ONLY for the site type named in SITE TYPE. Each says exactly what to open, find, replace, paste and save, for a non-technical business owner"],
  "verify": ["2 to 4 ways to confirm the fix worked, e.g. view page source and search for it"],
  "warnings": ["anything the owner must watch out for"]
 }`;
@@ -82,7 +82,7 @@ const RULES = `RULES (follow every one):
 3. Never put several alternative versions inside "code". Alternatives go in "alternatives".
 4. The steps must say clearly whether to REPLACE something that already exists (quote it from EXISTING HEAD TAGS when it is there) or ADD something new, so the page never ends up with duplicate tags.
 5. Never output server configuration, redirect rules, or anything that could take a website offline.
-6. "platformSteps": include only the platforms where this fix is practical (choose from WordPress, Shopify, Wix, Squarespace, Plain HTML or custom site). Describe where to look in plain words ("look for the SEO or Page settings area"); do not invent exact menu names you are unsure of.
+6. Write the steps ONLY for the SITE TYPE given below. Never mention other platforms. Describe where to look in plain words and use phrases like "look for" when unsure; never invent exact menu names or buttons you are not sure exist. If this fix cannot be done on that site type, say so honestly in "warnings" and give the closest option.
 7. Be accurate and honest. If something depends on the owner's setup, say so in "warnings".`;
 
 function factsBlock(ctx) {
@@ -100,9 +100,14 @@ EXISTING HEAD TAGS ON THE PAGE
 ${ctx.headTags || "(none found)"}`;
 }
 
+function platformBlock(id) {
+  const p = PLATFORMS[id] || PLATFORMS.other;
+  return `SITE TYPE: ${p.name}\nGUIDANCE (general, not exact menu labels): ${p.hint}`;
+}
+
 function langRule(lang) {
   if (!lang || lang === "en") return "";
-  return `LANGUAGE: Write "summary", "whereToPut", "steps", "platformSteps", "verify", "warnings" and "alternatives" in ${LANGS[lang]}. Keep all code, HTML tags, attribute names, JSON keys and the literal word REPLACE in English; write the description inside [REPLACE: ...] in ${LANGS[lang]}.`;
+  return `LANGUAGE: Write "summary", "whereToPut", "steps", "verify", "warnings" and "alternatives" in ${LANGS[lang]}. Keep all code, HTML tags, attribute names, JSON keys and the literal word REPLACE in English; write the description inside [REPLACE: ...] in ${LANGS[lang]}.`;
 }
 
 const draftPrompt = (check, ctx, spec) => `You are a careful senior SEO engineer writing a fix for a small-business owner who is not technical. A mistake could break their website and their trust, so accuracy matters more than speed.
@@ -115,6 +120,8 @@ ${spec.code ? "" : "This is a STEPS-ONLY fix: set code to an empty string and la
 ${factsBlock(ctx)}
 
 ${RULES}
+
+${platformBlock(spec.platform)}
 
 ${langRule(spec.lang)}
 
@@ -160,9 +167,6 @@ function normalize(f) {
     code,
     alternatives: arr(f.alternatives),
     steps: arr(f.steps),
-    platformSteps: (Array.isArray(f.platformSteps) ? f.platformSteps : [])
-      .map((p) => ({ platform: String(p.platform || "").trim(), steps: arr(p.steps) }))
-      .filter((p) => p.platform && p.steps.length),
     verify: arr(f.verify),
     warnings: arr(f.warnings),
   };
@@ -191,10 +195,11 @@ export class Tracker {
   }
 }
 
-export async function generateFix(check, ctx, tracker = new Tracker(), lang = "en") {
+export async function generateFix(check, ctx, tracker = new Tracker(), lang = "en", platform = "other") {
   if (!LANGS[lang]) lang = "en";
+  if (!PLATFORMS[platform]) platform = "other";
   const tx = TX[lang];
-  const spec = { ...(SPEC[check.id] || { code: false, task: "Explain exactly how to fix this issue, in steps only." }), lang };
+  const spec = { ...(SPEC[check.id] || { code: false, task: "Explain exactly how to fix this issue, in steps only." }), lang, platform };
   const started = Date.now();
   const timeLeft = () => DEADLINE_MS - (Date.now() - started);
 
@@ -230,14 +235,14 @@ export async function generateFix(check, ctx, tracker = new Tracker(), lang = "e
   if (placeholders.length) warnings.unshift(tx ? tx.replace(placeholders.length) : `Replace every [REPLACE: ...] item (${placeholders.length}) with your real details before publishing. Do not publish the brackets.`);
   warnings.push(tx ? tx.backup : "Back up your site, or try this on a staging copy, before you change anything. If a page looks wrong afterwards, undo the change.");
 
-  const base = { checkId: check.id, title: check.title, pageUrl: ctx.url, language: fix.language, alternatives: fix.alternatives };
+  const base = { platform, checkId: check.id, title: check.title, pageUrl: ctx.url, language: fix.language, alternatives: fix.alternatives };
 
   if (verified) {
     return {
       ...base, verified: true,
       verification: tx ? [tx.v1, tx.v2, tx.v3] : [...passed, "Independent review: a second pass looked for syntax errors, conflicts with your existing tags, made-up facts and wrong placement, and found none"],
       problems: [], summary: fix.summary, where: fix.whereToPut, whereToPut: fix.whereToPut, code: fix.code,
-      steps: fix.steps, platformSteps: fix.platformSteps, verify: fix.verify, warnings, placeholders,
+      steps: fix.steps, platformSteps: [], verify: fix.verify, warnings, placeholders,
     };
   }
   // Could not verify: never show code that failed our checks.
@@ -246,7 +251,7 @@ export async function generateFix(check, ctx, tracker = new Tracker(), lang = "e
     ...base, verified: false, verification: [], problems,
     summary: tx ? tx.withheld : "We couldn't verify the code for this fix to our safety standard, so we aren't showing any code. The guidance below is safe to follow by hand.",
     where: "", whereToPut: "", code: "", alternatives: [],
-    steps: fix.steps, platformSteps: fix.platformSteps, verify: fix.verify,
+    steps: fix.steps, platformSteps: [], verify: fix.verify,
     warnings: [tx ? tx.nocode : "No code is shown because it didn't pass our automatic checks. You can try again in a moment.", ...warnings.slice(placeholders.length ? 1 : 0)],
     placeholders: [],
   };

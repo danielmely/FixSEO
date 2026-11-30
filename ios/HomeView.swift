@@ -7,6 +7,7 @@ struct HomeView: View {
 
     @State private var path: [Route] = []
     @State private var urlText = ""
+    @State private var platformChoice = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var tab = 0   // 0 = Recent Searches, 1 = Your Websites
@@ -34,10 +35,10 @@ struct HomeView: View {
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
                             .submitLabel(.go)
-                            .onSubmit { scan(urlText) }
+                            .onSubmit { scan(urlText, useSelection: true) }
                             .padding(14)
                             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-                        Button { scan(urlText) } label: {
+                        Button { scan(urlText, useSelection: true) } label: {
                             Group {
                                 if isLoading { ProgressView().tint(.white) } else { Text("Scan").bold() }
                             }
@@ -47,6 +48,18 @@ struct HomeView: View {
                             .foregroundStyle(.white)
                         }
                         .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isLoading)
+                    }
+                    Picker("What kind of site do you use?", selection: $platformChoice) {
+                        Text("Select your site type").tag("")
+                        ForEach(SitePlatform.all) { p in Text(p.name).tag(p.id) }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 2)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                    .onChange(of: urlText) { _, new in
+                        let host = HistoryStore.host(of: new.contains("://") ? new : "https://" + new)
+                        if let saved = store.platforms[host] { platformChoice = saved }
                     }
                     if let errorMessage {
                         Text(errorMessage).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
@@ -227,7 +240,7 @@ struct HomeView: View {
     // MARK: - Scanning
 
     /// `fixes: false` opens the results view-only (used for Top Ranked sites, which aren't the user's own).
-    private func scan(_ url: String, fixes: Bool = true) {
+    private func scan(_ url: String, fixes: Bool = true, useSelection: Bool = false) {
         let trimmed = url.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !isLoading else { return }
         errorMessage = nil
@@ -235,6 +248,9 @@ struct HomeView: View {
         Task {
             do {
                 let r = try await APIClient.analyze(url: trimmed)
+                if fixes && useSelection && !platformChoice.isEmpty {
+                    store.platforms[HistoryStore.host(of: r.url)] = platformChoice
+                }
                 store.record(r)
                 path.append(.results(r, fixes: fixes))
             } catch {
