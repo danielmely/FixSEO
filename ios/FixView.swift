@@ -262,11 +262,19 @@ struct CheckDetailView: View {
     }
 }
 
-/// A big, bold title row with a chevron that expands to one short paragraph.
-private struct FoldBlock: View {
-    let title: LocalizedStringKey
-    let text: String
-    @State private var open = false
+/// A big, bold title row with a chevron that expands to its content.
+private struct FoldCard<Content: View>: View {
+    let title: Text
+    var startOpen: Bool = false
+    @ViewBuilder var content: () -> Content
+    @State private var open: Bool
+
+    init(title: Text, startOpen: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.startOpen = startOpen
+        self.content = content
+        _open = State(initialValue: startOpen)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -274,9 +282,10 @@ private struct FoldBlock: View {
                 withAnimation(.easeInOut(duration: 0.25)) { open.toggle() }
             } label: {
                 HStack {
-                    Text(title)
+                    title
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.title3.weight(.bold))
@@ -290,9 +299,7 @@ private struct FoldBlock: View {
             .buttonStyle(.plain)
 
             if open {
-                Text(text)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) { content() }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
@@ -300,6 +307,17 @@ private struct FoldBlock: View {
             }
         }
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// Convenience for a card that only holds one short paragraph.
+private struct FoldBlock: View {
+    let title: LocalizedStringKey
+    let text: String
+    var body: some View {
+        FoldCard(title: Text(title)) {
+            Text(text).font(.body).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -314,7 +332,7 @@ private struct InfoBlock: View {
     }
 }
 
-/// The fix, kept short: the code (if any) and the steps for the user's site type. Everything else is tucked into "More details".
+/// The fix. Every section is a collapsible card; the steps start open because they are the point.
 struct FixGuideView: View {
     let fix: FixResult
     let check: SEOCheck
@@ -337,74 +355,73 @@ struct FixGuideView: View {
             }
 
             if !fix.code.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Where to put it").font(.headline)
-                    Text(fix.where).font(.subheadline)
-                    HStack {
-                        Text("Copy & paste").font(.headline)
-                        Spacer()
-                        Button {
-                            UIPasteboard.general.string = fix.code
-                            copied = true
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
-                        } label: {
-                            Label(LocalizedStringKey(copied ? "Copied" : "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                FoldCard(title: Text("Where to put it")) {
+                    Text(fix.where).font(.body).foregroundStyle(.secondary)
+                }
+                FoldCard(title: Text("Copy & paste")) {
+                    Button {
+                        UIPasteboard.general.string = fix.code
+                        copied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+                    } label: {
+                        Label(LocalizedStringKey(copied ? "Copied" : "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     ScrollView(.horizontal) {
                         Text(fix.code)
                             .font(.system(.footnote, design: .monospaced))
                             .textSelection(.enabled)
                             .padding()
                     }
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10))
                 }
             }
 
             if !fix.steps.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let id = fix.platform, let name = SitePlatform.name(for: id) {
-                        Text("\(L("Steps for")) \(name)").font(.headline)
-                    } else {
-                        Text("Step by step").font(.headline)
-                    }
+                FoldCard(title: stepsTitle, startOpen: true) {
                     ForEach(Array(fix.steps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 8) {
                             Text("\(i + 1).").bold()
                             Text(step)
                         }
+                        .font(.body)
                     }
                 }
             }
 
-            DisclosureGroup("More details") {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !fix.summary.isEmpty { Text(fix.summary).font(.subheadline) }
-                    if isVerified {
-                        detail("Checked before showing you", items: fix.verification ?? [], icon: "checkmark.shield.fill", tint: .green)
-                    } else {
-                        detail("Code withheld for your safety", items: fix.problems ?? [], icon: "exclamationmark.shield.fill", tint: .orange)
-                    }
-                    detail("Before you start", items: fix.warnings ?? [], icon: "exclamationmark.triangle.fill", tint: .orange)
-                    detail("Other options (not code)", items: fix.alternatives ?? [], icon: "circle.fill", tint: .secondary)
-                    detail("How to check it worked", items: fix.verify ?? [], icon: "checkmark.circle", tint: .green)
+            if isVerified {
+                detail(Text("Checked before showing you"), items: fix.verification ?? [], icon: "checkmark.shield.fill", tint: .green)
+            } else {
+                detail(Text("Code withheld for your safety"), items: fix.problems ?? [], icon: "exclamationmark.shield.fill", tint: .orange)
+            }
+            detail(Text("Before you start"), items: fix.warnings ?? [], icon: "exclamationmark.triangle.fill", tint: .orange)
+            detail(Text("Other options (not code)"), items: fix.alternatives ?? [], icon: "circle.fill", tint: .secondary)
+            detail(Text("How to check it worked"), items: fix.verify ?? [], icon: "checkmark.circle", tint: .green)
+
+            if !fix.summary.isEmpty {
+                FoldCard(title: Text("Summary")) {
+                    Text(fix.summary).font(.body).foregroundStyle(.secondary)
                 }
-                .padding(.top, 8)
             }
         }
     }
 
+    private var stepsTitle: Text {
+        if let id = fix.platform, let name = SitePlatform.name(for: id) {
+            return Text("\(L("Steps for")) \(name)")
+        }
+        return Text("Step by step")
+    }
+
     @ViewBuilder
-    private func detail(_ title: LocalizedStringKey, items: [String], icon: String, tint: Color) -> some View {
+    private func detail(_ title: Text, items: [String], icon: String, tint: Color) -> some View {
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.subheadline.weight(.semibold))
+            FoldCard(title: title) {
                 ForEach(items, id: \.self) { item in
                     HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: icon).foregroundStyle(tint).font(.caption).padding(.top, 3)
-                        Text(item).font(.footnote)
+                        Image(systemName: icon).foregroundStyle(tint).font(.footnote).padding(.top, 3)
+                        Text(item).font(.body)
                     }
                 }
             }
