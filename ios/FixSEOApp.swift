@@ -5,6 +5,7 @@ import UserNotifications
 struct FixSEOApp: App {
     @State private var showSplash = true
     @AppStorage("isNightMode") private var isNightMode = false
+    @AppStorage("appLanguage") private var appLanguage = "en"
     @StateObject private var store = HistoryStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -25,11 +26,14 @@ struct FixSEOApp: App {
                 }
             }
             .preferredColorScheme(isNightMode ? .dark : .light)
+            .environment(\.locale, Locale(identifier: appLanguage))
+            .environmentObject(AuthManager.shared)
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { CheckupScheduler.schedule() }
                 if phase == .active && !showSplash { Task { await store.runCheckups() } }
             }
             .task {
+                _ = StoreManager.shared   // starts listening for purchases right away
                 // Mandatory 2.5 second splash
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 withAnimation(.easeOut(duration: 0.3)) { showSplash = false }

@@ -1,0 +1,46 @@
+{
+  "identifier" : "A1B2C3D4",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "99.99",
+      "familyShareable" : false,
+      "internalID" : "6740000002",
+      "localizations" : [
+        { "description" : "Unlock Fix forever with one payment.", "displayName" : "FixSEO Pro Lifetime", "locale" : "en_US" }
+      ],
+      "productID" : "com.fixseo.pro.lifetime",
+      "referenceName" : "FixSEO Pro Lifetime",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {},
+  "subscriptionGroups" : [
+    {
+      "id" : "21500001",
+      "localizations" : [],
+      "name" : "FixSEO Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "4.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6740000001",
+          "introductoryOffer" : null,
+          "localizations" : [
+            { "description" : "Unlock Fix with a monthly subscription.", "displayName" : "FixSEO Pro Monthly", "locale" : "en_US" }
+          ],
+          "productID" : "com.fixseo.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "FixSEO Pro Monthly",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        }
+      ]
+    }
+  ],
+  "version" : { "major" : 4, "minor" : 0 }
+}

@@ -123,7 +123,7 @@ final class HistoryStore: ObservableObject {
         history = []; sites = []; hiddenFromRecent = []; alerts = []; lastCheck = nil
         defaults.removeObject(forKey: "fx_lastcheck")
         FixStore.clearAll()
-        for k in ["saveHistory", "autoSave", "weeklyCheckups", "displayName", "isNightMode"] { defaults.removeObject(forKey: k) }
+        for k in ["saveHistory", "autoSave", "weeklyCheckups", "notifyChanges", "appLanguage", "displayName", "isNightMode"] { defaults.removeObject(forKey: k) }
     }
 
     // MARK: - Weekly checkups
@@ -214,6 +214,7 @@ struct ScoreBadge: View {
 
 func relativeDate(_ d: Date) -> String {
     let f = RelativeDateTimeFormatter()
+    f.locale = Locale(identifier: UserDefaults.standard.string(forKey: "appLanguage") ?? "en")
     f.unitsStyle = .short
     return f.localizedString(for: d, relativeTo: Date())
 }

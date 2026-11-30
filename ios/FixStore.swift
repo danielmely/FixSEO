@@ -36,5 +36,14 @@ enum FixStore {
         write(dict)
     }
 
+    static func exportAll() -> [String: SavedFix] { all() }
+
+    /// Adds fixes from another device, keeping whichever copy is newer.
+    static func merge(_ other: [String: SavedFix]) {
+        var dict = all()
+        for (k, v) in other where (dict[k]?.date ?? .distantPast) < v.date { dict[k] = v }
+        write(dict)
+    }
+
     static func clearAll() { UserDefaults.standard.removeObject(forKey: key) }
 }

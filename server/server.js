@@ -3,11 +3,13 @@ import cors from "cors";
 import crypto from "node:crypto";
 import { analyzeSite, compareScans } from "./site.js";
 import { generateFix, Tracker } from "./fixes.js";
+import { mountAuth } from "./auth.js";
 import { topState, startTopSchedule } from "./top.js";
 
 const app = express();
 app.set("trust proxy", 1); // Railway sits behind a proxy; needed for per-user rate limits
 app.use(cors());
+mountAuth(app);   // /auth/apple, /sync, /account (has its own larger body limit)
 app.use(express.json({ limit: "100kb" }));
 
 // Keep recent scans in memory so /fix can reuse the page context.
@@ -75,20 +77,21 @@ setInterval(() => { for (const [k, j] of jobs) if (Date.now() - j.created > 15 *
 
 // Starts a fix in the background and returns a job id to poll for REAL progress.
 app.post("/fix/start", (req, res) => {
-  const { scanId, checkId, pageUrl } = req.body || {};
+  const { scanId, checkId, pageUrl, lang } = req.body || {};
   const scan = scans.get(scanId);
   if (!scan) return res.status(404).json({ error: "Scan expired. Run the scan again." });
   const check = scan.result.checks.find((c) => c.id === checkId);
   if (!check) return res.status(404).json({ error: "Unknown issue" });
   const target = pageUrl && scan.result.contexts[pageUrl] ? pageUrl : (check.failingPages?.[0] || scan.result.url);
   const ctx = scan.result.contexts[target] || scan.result.contexts[scan.result.url];
-  const key = `${scanId}|${checkId}|${ctx.url}`;
+  const L = ["es", "fr"].includes(lang) ? lang : "en";
+  const key = `${scanId}|${checkId}|${ctx.url}|${L}`;
   const id = crypto.randomUUID();
   const job = { created: Date.now(), tracker: new Tracker(), done: false };
   jobs.set(id, job);
   const cached = fixCache.get(key);
   if (cached) { job.done = true; job.tracker.finished = true; job.result = { ...cached, pageUrl: ctx.url }; }
-  else generateFix(check, ctx, job.tracker).then((fix) => {
+  else generateFix(check, ctx, job.tracker, L).then((fix) => {
     if (fix.verified) fixCache.set(key, fix);
     job.result = { ...fix, pageUrl: ctx.url };
   }).catch((e) => { job.error = e.message || "Couldn't generate the fix"; })

@@ -25,7 +25,7 @@ struct CompareView: View {
                     HStack {
                         Spacer()
                         if isLoading { ProgressView().padding(.trailing, 6) }
-                        Text(isLoading ? "Comparing…" : "Compare").bold()
+                        Text(LocalizedStringKey(isLoading ? "Comparing…" : "Compare")).bold()
                         Spacer()
                     }
                 }

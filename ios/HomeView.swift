@@ -169,13 +169,13 @@ struct HomeView: View {
             ForEach(store.sites, id: \.self) { host in
                 let recs = store.records(for: host)
                 row(title: host,
-                    subtitle: recs.isEmpty ? "Not scanned yet" : "\(recs.count) scan\(recs.count == 1 ? "" : "s") · last \(relativeDate(recs[0].date))",
+                    subtitle: recs.isEmpty ? L("Not scanned yet") : "\(recs.count) scan\(recs.count == 1 ? "" : "s") · last \(relativeDate(recs[0].date))",
                     score: recs.first?.overall) { path.append(.site(host)) }
             }
         }
     }
 
-    private func emptyText(_ s: String) -> some View {
+    private func emptyText(_ s: LocalizedStringKey) -> some View {
         Text(s)
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -209,7 +209,7 @@ struct HomeView: View {
         Divider()
     }
 
-    private func tile(icon: String, color: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+    private func tile(icon: String, color: Color, title: LocalizedStringKey, subtitle: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: icon).font(.title).foregroundStyle(color)

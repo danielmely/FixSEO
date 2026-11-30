@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 
 struct AccountView: View {
     @EnvironmentObject private var store: HistoryStore
@@ -8,6 +9,12 @@ struct AccountView: View {
     @AppStorage("weeklyCheckups") private var weeklyCheckups = true
     @AppStorage("notifyChanges") private var notifyChanges = true
     @AppStorage("isNightMode") private var isNightMode = false
+    @AppStorage("appLanguage") private var appLanguage = "en"
+    @EnvironmentObject private var auth: AuthManager
+    @ObservedObject private var pro = StoreManager.shared
+    @State private var showPaywall = false
+    @State private var confirmDelete = false
+    @Environment(\.openURL) private var openURL
 
     @State private var exportURL: URL?
     @State private var confirm: Action?
@@ -33,6 +40,53 @@ struct AccountView: View {
 
     var body: some View {
         Form {
+            Section {
+                if auth.isSignedIn {
+                    Label("Signed in with Apple", systemImage: "checkmark.icloud.fill")
+                        .foregroundStyle(.green)
+                    Button("Sync now") { Task { await auth.pullAndMerge() } }
+                    Button("Sign out") { auth.signOut() }
+                    Button("Delete my account", role: .destructive) { confirmDelete = true }
+                } else {
+                    SignInWithAppleButton(.signIn, onRequest: { auth.prepare($0) }, onCompletion: { r in
+                        Task { await auth.handle(r) }
+                    })
+                    .signInWithAppleButtonStyle(isNightMode ? .white : .black)
+                    .frame(height: 46)
+                }
+                if auth.busy { ProgressView() }
+                if let s = auth.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
+            } header: {
+                Text("Sign in")
+            } footer: {
+                Text("Optional. Sign in to keep your history, saved websites and settings, and use them on your other devices. You can scan and use the app without an account.")
+            }
+
+            Section("FixSEO Pro") {
+                if pro.isPro {
+                    Label("Fix is unlocked", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                    Button("Manage subscription") {
+                        if let u = URL(string: "https://apps.apple.com/account/subscriptions") { openURL(u) }
+                    }
+                } else {
+                    Text("Scanning is free. Fix needs FixSEO Pro: $4.99 per month or $99.99 once.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Unlock Fix") { showPaywall = true }
+                }
+                Button("Restore Purchases") { Task { await pro.restore() } }
+                if let m = pro.message { Text(m).font(.footnote).foregroundStyle(.secondary) }
+            }
+
+            Section("Language") {
+                Picker("Default language", selection: $appLanguage) {
+                    Text("English").tag("en")
+                    Text("Español").tag("es")
+                    Text("Français").tag("fr")
+                }
+                Text("Applies to the app and to the fixes we write for you. Check names and descriptions from the scan are still in English for now.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+
             Section("Profile") {
                 HStack {
                     Text("Display name")
@@ -66,13 +120,20 @@ struct AccountView: View {
             } header: {
                 Text("Your data")
             } footer: {
-                Text("Your data is stored on this device only. Sign-in and cloud sync aren't set up yet.")
+                Text("Your data is stored on this device. If you sign in with Apple, a copy is also saved to your account so you can use it on other devices.")
             }
         }
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { exportURL = store.exportFileURL() }
         .onChange(of: store.history) { _, _ in exportURL = store.exportFileURL() }
+        .sheet(isPresented: $showPaywall) { PaywallView() }
+        .alert("Delete your account?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { Task { await auth.deleteAccount() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes your account and the copy of your data in the cloud. Data on this device is kept.")
+        }
         .alert(item: $confirm) { action in
             Alert(title: Text(action.title),
                   message: Text(action.message),

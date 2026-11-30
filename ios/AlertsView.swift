@@ -45,10 +45,10 @@ struct AlertsView: View {
                                 .frame(width: 8, height: 8)
                                 .padding(.top, 6)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(a.new > a.old ? "📈" : "📉") \(a.host) \(a.new > a.old ? "improved" : "dropped"): \(a.old) → \(a.new)")
+                                Text("\(a.new > a.old ? "📈" : "📉") \(a.host) \(a.new > a.old ? L("improved") : L("dropped")): \(a.old) → \(a.new)")
                                     .font(.subheadline.weight(a.read ? .regular : .semibold))
                                     .foregroundStyle(.primary)
-                                Text(relativeDate(a.date) + (a.new > a.old ? " · nice work" : " · tap to see what changed"))
+                                Text(relativeDate(a.date) + (a.new > a.old ? " · " + L("nice work") : " · " + L("tap to see what changed")))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }

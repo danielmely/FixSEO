@@ -44,7 +44,8 @@ struct APIClient {
 
     /// Starts the fix in the background; poll `fixStatus` for real progress.
     static func startFix(scanId: String, checkId: String) async throws -> String {
-        let job: FixJob = try await post("fix/start", body: ["scanId": scanId, "checkId": checkId])
+        let lang = UserDefaults.standard.string(forKey: "appLanguage") ?? "en"
+        let job: FixJob = try await post("fix/start", body: ["scanId": scanId, "checkId": checkId, "lang": lang])
         return job.jobId
     }
 

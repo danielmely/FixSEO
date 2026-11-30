@@ -27,6 +27,9 @@ struct CheckDetailView: View {
     var showFix: Bool = true
 
     @EnvironmentObject private var store: HistoryStore
+    @ObservedObject private var pro = StoreManager.shared
+    @State private var showPaywall = false
+    @State private var startAfterPurchase = false
     @State private var liveCheck: SEOCheck?
     @State private var liveScanId: String?
     @State private var fix: FixResult?
@@ -46,11 +49,11 @@ struct CheckDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if showFix && (shown.needsFix || fix != nil) {
+                if showFix && (shown.needsFix || (fix != nil && pro.isPro)) {
                     actionArea
                 }
 
-                if let fix {
+                if let fix, pro.isPro {
                     FixGuideView(fix: fix, check: shown)
                 }
 
@@ -80,6 +83,12 @@ struct CheckDetailView: View {
         .onAppear {
             restoreSaved()
         }
+        .sheet(isPresented: $showPaywall, onDismiss: {
+            if startAfterPurchase && pro.isPro { Task { await load() } }
+            startAfterPurchase = false
+        }) {
+            PaywallView()
+        }
     }
 
     @ViewBuilder
@@ -90,7 +99,7 @@ struct CheckDetailView: View {
                     ProgressView(value: Double(percent), total: 100)
                         .progressViewStyle(.linear)
                     HStack {
-                        Text("\(stageLabel)…").font(.subheadline.weight(.semibold))
+                        Text(L(stageLabel) + "…").font(.subheadline.weight(.semibold))
                         Spacer()
                         Text("\(percent)% · about \(etaSeconds)s left")
                             .font(.subheadline.monospacedDigit())
@@ -103,18 +112,26 @@ struct CheckDetailView: View {
                 .padding(14)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
             } else {
-                if let fixDate, fix != nil {
+                if let fixDate, fix != nil, pro.isPro {
                     Text("Showing your most recent fix for this item (\(fixDate.formatted(.relative(presentation: .named)))).")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 Button {
-                    Task { await load() }
+                    if pro.isPro {
+                        Task { await load() }
+                    } else {
+                        startAfterPurchase = true
+                        showPaywall = true
+                    }
                 } label: {
-                    Text(errorMessage != nil ? "Try again" : (fix == nil ? "Fix" : "Write a new fix"))
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                    HStack(spacing: 8) {
+                        if !pro.isPro { Image(systemName: "lock.fill") }
+                        Text(LocalizedStringKey(errorMessage != nil ? "Try again" : (fix == nil ? "Fix" : "Write a new fix")))
+                            .font(.headline)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -124,7 +141,7 @@ struct CheckDetailView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if rechecking { ProgressView() }
-                        Text(rechecking ? "Rechecking your site…" : "Recheck now")
+                        Text(LocalizedStringKey(rechecking ? "Rechecking your site…" : "Recheck now"))
                             .font(.headline)
                     }
                     .frame(maxWidth: .infinity)
@@ -282,7 +299,7 @@ struct FixGuideView: View {
                             copied = true
                             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
                         } label: {
-                            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            Label(LocalizedStringKey(copied ? "Copied" : "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)

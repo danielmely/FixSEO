@@ -42,6 +42,28 @@ async function callJson(prompt, opts) {
   return j;
 }
 
+const LANGS = { en: "English", es: "Spanish", fr: "French" };
+const TX = {
+  es: {
+    v1: "Código válido: cada etiqueta está cerrada y cada atributo entre comillas",
+    v2: "Nada inventado: sin teléfonos, correos, direcciones, enlaces ni valoraciones falsos",
+    v3: "Revisión independiente: una segunda pasada buscó errores de sintaxis, conflictos con tus etiquetas actuales, datos inventados y ubicación incorrecta, y no encontró ninguno",
+    backup: "Haz una copia de seguridad de tu sitio, o prueba esto en una copia de prueba, antes de cambiar nada. Si una página se ve mal después, deshaz el cambio.",
+    replace: (n) => `Reemplaza cada elemento [REPLACE: ...] (${n}) con tus datos reales antes de publicar. No publiques los corchetes.`,
+    withheld: "No pudimos verificar el código de esta solución con nuestro estándar de seguridad, así que no lo mostramos. La guía de abajo es segura de seguir manualmente.",
+    nocode: "No se muestra código porque no pasó nuestras comprobaciones automáticas. Puedes intentarlo de nuevo en un momento.",
+  },
+  fr: {
+    v1: "Code valide : chaque balise est fermée et chaque attribut est entre guillemets",
+    v2: "Rien d'inventé : aucun faux numéro, e-mail, adresse, lien ou avis",
+    v3: "Revue indépendante : une deuxième passe a cherché les erreurs de syntaxe, les conflits avec vos balises existantes, les données inventées et les mauvais emplacements, et n'en a trouvé aucun",
+    backup: "Sauvegardez votre site, ou essayez d'abord sur une copie de test, avant de modifier quoi que ce soit. Si une page s'affiche mal ensuite, annulez la modification.",
+    replace: (n) => `Remplacez chaque élément [REPLACE: ...] (${n}) par vos vraies informations avant de publier. Ne publiez pas les crochets.`,
+    withheld: "Nous n'avons pas pu vérifier le code de ce correctif selon notre norme de sécurité, nous ne l'affichons donc pas. Les conseils ci-dessous peuvent être suivis manuellement en toute sécurité.",
+    nocode: "Aucun code n'est affiché car il n'a pas passé nos vérifications automatiques. Vous pouvez réessayer dans un instant.",
+  },
+};
+
 const SCHEMA = `{
  "summary": "one plain-English sentence on what this fixes and why",
  "whereToPut": "the exact location, e.g. 'Inside the <head> section of the page, just above </head>' (or 'not applicable' for steps-only fixes)",
@@ -78,6 +100,11 @@ EXISTING HEAD TAGS ON THE PAGE
 ${ctx.headTags || "(none found)"}`;
 }
 
+function langRule(lang) {
+  if (!lang || lang === "en") return "";
+  return `LANGUAGE: Write "summary", "whereToPut", "steps", "platformSteps", "verify", "warnings" and "alternatives" in ${LANGS[lang]}. Keep all code, HTML tags, attribute names, JSON keys and the literal word REPLACE in English; write the description inside [REPLACE: ...] in ${LANGS[lang]}.`;
+}
+
 const draftPrompt = (check, ctx, spec) => `You are a careful senior SEO engineer writing a fix for a small-business owner who is not technical. A mistake could break their website and their trust, so accuracy matters more than speed.
 
 ISSUE: ${check.title}
@@ -88,6 +115,8 @@ ${spec.code ? "" : "This is a STEPS-ONLY fix: set code to an empty string and la
 ${factsBlock(ctx)}
 
 ${RULES}
+
+${langRule(spec.lang)}
 
 Reply with ONLY a JSON object in this shape:
 ${SCHEMA}`;
@@ -162,8 +191,10 @@ export class Tracker {
   }
 }
 
-export async function generateFix(check, ctx, tracker = new Tracker()) {
-  const spec = SPEC[check.id] || { code: false, task: "Explain exactly how to fix this issue, in steps only." };
+export async function generateFix(check, ctx, tracker = new Tracker(), lang = "en") {
+  if (!LANGS[lang]) lang = "en";
+  const tx = TX[lang];
+  const spec = { ...(SPEC[check.id] || { code: false, task: "Explain exactly how to fix this issue, in steps only." }), lang };
   const started = Date.now();
   const timeLeft = () => DEADLINE_MS - (Date.now() - started);
 
@@ -196,15 +227,15 @@ export async function generateFix(check, ctx, tracker = new Tracker()) {
 
   const placeholders = findPlaceholders(fix.code);
   const warnings = [...fix.warnings];
-  if (placeholders.length) warnings.unshift(`Replace every [REPLACE: ...] item (${placeholders.length}) with your real details before publishing. Do not publish the brackets.`);
-  warnings.push("Back up your site, or try this on a staging copy, before you change anything. If a page looks wrong afterwards, undo the change.");
+  if (placeholders.length) warnings.unshift(tx ? tx.replace(placeholders.length) : `Replace every [REPLACE: ...] item (${placeholders.length}) with your real details before publishing. Do not publish the brackets.`);
+  warnings.push(tx ? tx.backup : "Back up your site, or try this on a staging copy, before you change anything. If a page looks wrong afterwards, undo the change.");
 
   const base = { checkId: check.id, title: check.title, pageUrl: ctx.url, language: fix.language, alternatives: fix.alternatives };
 
   if (verified) {
     return {
       ...base, verified: true,
-      verification: [...passed, "Independent review: a second pass looked for syntax errors, conflicts with your existing tags, made-up facts and wrong placement, and found none"],
+      verification: tx ? [tx.v1, tx.v2, tx.v3] : [...passed, "Independent review: a second pass looked for syntax errors, conflicts with your existing tags, made-up facts and wrong placement, and found none"],
       problems: [], summary: fix.summary, where: fix.whereToPut, whereToPut: fix.whereToPut, code: fix.code,
       steps: fix.steps, platformSteps: fix.platformSteps, verify: fix.verify, warnings, placeholders,
     };
@@ -213,10 +244,10 @@ export async function generateFix(check, ctx, tracker = new Tracker()) {
   console.log(`Fix withheld for ${check.id} (${ctx.url}):`, problems.join(" | "), reviewed ? "(reviewed)" : "");
   return {
     ...base, verified: false, verification: [], problems,
-    summary: "We couldn't verify the code for this fix to our safety standard, so we aren't showing any code. The guidance below is safe to follow by hand.",
+    summary: tx ? tx.withheld : "We couldn't verify the code for this fix to our safety standard, so we aren't showing any code. The guidance below is safe to follow by hand.",
     where: "", whereToPut: "", code: "", alternatives: [],
     steps: fix.steps, platformSteps: fix.platformSteps, verify: fix.verify,
-    warnings: ["No code is shown because it didn't pass our automatic checks. You can try again in a moment.", ...warnings.slice(placeholders.length ? 1 : 0)],
+    warnings: [tx ? tx.nocode : "No code is shown because it didn't pass our automatic checks. You can try again in a moment.", ...warnings.slice(placeholders.length ? 1 : 0)],
     placeholders: [],
   };
 }

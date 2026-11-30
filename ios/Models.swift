@@ -117,10 +117,10 @@ enum SEOCategory: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .onpage: return "On-Page"
-        case .technical: return "Technical"
-        case .offpage: return "Off-Page"
-        case .local: return "Local"
+        case .onpage: return L("On-Page")
+        case .technical: return L("Technical")
+        case .offpage: return L("Off-Page")
+        case .local: return L("Local")
         }
     }
 
